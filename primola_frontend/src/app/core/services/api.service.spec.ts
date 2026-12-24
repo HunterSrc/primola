@@ -548,40 +548,42 @@ describe('ApiService', () => {
           is_present: true
         }
       ];
-      mockHttp.get.mockReturnValue(of({ success: true, data: backendAttendances }));
+      mockHttp.get.mockReturnValue(of({ success: true, data: { has_shift: true, records: backendAttendances } }));
 
-      let result: AttendanceRecord[] | undefined;
+      let result: { has_shift: boolean; records: AttendanceRecord[] } | undefined;
       service.getExpectedAttendances('2026-10-22').subscribe(res => { result = res; });
 
       expect(result).toBeDefined();
-      expect(result![0].student_id).toBe(1);
-      expect(result![0].school).toBe('Scuola Primary');
-      expect(result![0].has_meal).toBe(true);
-      expect(result![0].notes).toBe('Arriving late');
-      expect(result![1].school).toBe('Scuola Secondaria');
-      expect(result![1].main_tutor_phone).toBe('654321');
-      expect(result![1].notes).toBe('');
-      expect(result![2].school).toBe('');
-      expect(result![2].main_tutor_phone).toBe('');
+      expect(result!.has_shift).toBe(true);
+      expect(result!.records[0].student_id).toBe(1);
+      expect(result!.records[0].school).toBe('Scuola Primary');
+      expect(result!.records[0].has_meal).toBe(true);
+      expect(result!.records[0].notes).toBe('Arriving late');
+      expect(result!.records[1].school).toBe('Scuola Secondaria');
+      expect(result!.records[1].main_tutor_phone).toBe('654321');
+      expect(result!.records[1].notes).toBe('');
+      expect(result!.records[2].school).toBe('');
+      expect(result!.records[2].main_tutor_phone).toBe('');
       expect(mockHttp.get).toHaveBeenCalledWith('/api/attendances/expected', expect.any(Object));
     });
 
     it('should handle non-array data gracefully', () => {
       mockHttp.get.mockReturnValue(of({ success: true, data: null }));
-      let result: AttendanceRecord[] | undefined;
+      let result: { has_shift: boolean; records: AttendanceRecord[] } | undefined;
       service.getExpectedAttendances('2026-10-22').subscribe(res => { result = res; });
-      expect(result).toEqual([]);
+      expect(result).toEqual({ has_shift: false, records: [] });
     });
 
     it('should fallback to mock attendances when API fails', () => {
       mockHttp.get.mockReturnValue(throwError(() => new Error('Server Error')));
       const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
 
-      let result: AttendanceRecord[] | undefined;
+      let result: { has_shift: boolean; records: AttendanceRecord[] } | undefined;
       service.getExpectedAttendances('2026-10-22').subscribe(res => { result = res; });
 
       expect(result).toBeDefined();
-      expect(result!.length).toBeGreaterThan(0);
+      expect(result!.has_shift).toBe(true);
+      expect(result!.records.length).toBeGreaterThan(0);
       expect(warnSpy).toHaveBeenCalled();
       warnSpy.mockRestore();
     });

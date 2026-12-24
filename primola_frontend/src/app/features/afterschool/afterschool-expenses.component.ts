@@ -10,6 +10,7 @@ import {
   MensaReport
 } from '../../core/models';
 import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
+import { getSelectableYears } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-afterschool-expenses',
@@ -465,7 +466,7 @@ export class AfterschoolExpensesComponent implements OnInit {
     { value: 12, name: 'Dicembre' }
   ];
 
-  readonly yearsList = [2024, 2025, 2026, 2027, 2028];
+  readonly yearsList = getSelectableYears();
 
   ngOnInit(): void {
     this.loadAll();

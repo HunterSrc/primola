@@ -370,7 +370,8 @@ describe('Afterschool Assignments API Tests', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      const ids = res.body.data.map(s => s.student_id);
+      expect(res.body.data.has_shift).toBe(true);
+      const ids = res.body.data.records.map(s => s.student_id);
       expect(ids).toContain(testStudentId);
       // Sofia Ferrari non è presente in attendances il 2026-11-16
       expect(ids).not.toContain('55555555-5555-5555-5555-555555555555');
@@ -381,13 +382,13 @@ describe('Afterschool Assignments API Tests', () => {
         .get(`/api/attendances/expected?date=${holidayDate}`)
         .set('Authorization', `Bearer ${officeToken}`);
       expect(resHoliday.status).toBe(200);
-      expect(resHoliday.body.data).toEqual([]);
+      expect(resHoliday.body.data.records).toEqual([]);
 
       const resClosure = await request(app)
         .get('/api/attendances/expected?date=2026-12-07')
         .set('Authorization', `Bearer ${officeToken}`);
       expect(resClosure.status).toBe(200);
-      expect(resClosure.body.data).toEqual([]);
+      expect(resClosure.body.data.records).toEqual([]);
     });
 
     it('OFFICE/ADMIN can delete an attendance record via DELETE /api/attendances/:date/:studentId while TEACHER gets 403', async () => {
@@ -402,7 +403,7 @@ describe('Afterschool Assignments API Tests', () => {
       const afterInsert = await request(app)
         .get(`/api/attendances/expected?date=${holidayDate}`)
         .set('Authorization', `Bearer ${officeToken}`);
-      expect(afterInsert.body.data.length).toBe(1);
+      expect(afterInsert.body.data.records.length).toBe(1);
 
       // TEACHER non può eliminare (403)
       const teacherDel = await request(app)
@@ -420,7 +421,7 @@ describe('Afterschool Assignments API Tests', () => {
       const afterDelete = await request(app)
         .get(`/api/attendances/expected?date=${holidayDate}`)
         .set('Authorization', `Bearer ${officeToken}`);
-      expect(afterDelete.body.data).toEqual([]);
+      expect(afterDelete.body.data.records).toEqual([]);
     });
   });
 
@@ -463,10 +464,10 @@ describe('Afterschool Assignments API Tests', () => {
         [marioId, luigiId]
       );
 
-      // Pre-inserisci Luigi su 2026-12-09 (Mer) con is_present=true per verificare no overwrite
+      // Pre-inserisci Luigi su 2026-12-09 (Mer) con status='PRESENT', is_present=true per verificare no overwrite
       await db.query(
-        `INSERT INTO attendances (student_id, date, is_present, canteen_used, notes)
-         VALUES ($1, '2026-12-09', true, true, 'Gia presente')`,
+        `INSERT INTO attendances (student_id, date, status, is_present, canteen_used, notes)
+         VALUES ($1, '2026-12-09', 'PRESENT', true, true, 'Gia presente')`,
         [luigiId]
       );
 
@@ -482,18 +483,21 @@ describe('Afterschool Assignments API Tests', () => {
       expect(copyRes.status).toBe(200);
       expect(copyRes.body.success).toBe(true);
       expect(copyRes.body.data.copied_count).toBe(1);
+      expect(copyRes.body.data.inserted_count).toBe(1);
       expect(copyRes.body.data.skipped_dates).toEqual(['2026-12-07', '2026-12-08']);
+      expect(Array.isArray(copyRes.body.data.package_warnings)).toBe(true);
 
       // Verifica 2026-12-09
       const dec09Res = await request(app)
         .get('/api/attendances/expected?date=2026-12-09')
         .set('Authorization', `Bearer ${officeToken}`);
       expect(dec09Res.status).toBe(200);
-      const mario = dec09Res.body.data.find(s => s.student_id === marioId);
-      const luigi = dec09Res.body.data.find(s => s.student_id === luigiId);
+      const mario = dec09Res.body.data.records.find(s => s.student_id === marioId);
+      const luigi = dec09Res.body.data.records.find(s => s.student_id === luigiId);
       expect(mario).toBeDefined();
+      expect(mario.status).toBe('PLANNED');
       expect(mario.is_present).toBe(false);
-      expect(mario.canteen_used).toBe(true);
+      expect(mario.canteen_used).toBe(false);
       expect(mario.notes).toBe('');
       expect(luigi.is_present).toBe(true);
       expect(luigi.notes).toBe('Gia presente');
@@ -502,12 +506,12 @@ describe('Afterschool Assignments API Tests', () => {
       const dec07Res = await request(app)
         .get('/api/attendances/expected?date=2026-12-07')
         .set('Authorization', `Bearer ${officeToken}`);
-      expect(dec07Res.body.data).toEqual([]);
+      expect(dec07Res.body.data.records).toEqual([]);
 
       const dec08Res = await request(app)
         .get('/api/attendances/expected?date=2026-12-08')
         .set('Authorization', `Bearer ${officeToken}`);
-      expect(dec08Res.body.data).toEqual([]);
+      expect(dec08Res.body.data.records).toEqual([]);
 
       // Seconda chiamata idempotente: 0 copiati
       const secondCopy = await request(app)
@@ -557,6 +561,171 @@ describe('Afterschool Assignments API Tests', () => {
       expect(thu.shifts.length).toBe(1);
       expect(thu.shifts[0].start_time).toBe('14:30');
       expect(thu.shifts[0].end_time).toBe('18:00');
+    });
+  });
+
+  describe('Milestone 1: 3-State Attendances, Shift-Scoped TEACHER, Calendar Warnings & Typical Week', () => {
+    const marioId = '33333333-3333-3333-3333-333333333333';
+    const luigiId = '44444444-4444-4444-4444-444444444444';
+    const testDate = '2027-01-12'; // Martedì (non festivo)
+    const offShiftDate = '2027-01-13'; // Mercoledì (nessun turno per teacherUser)
+
+    beforeAll(async () => {
+      // Imposta allergia e contatto emergenza su Mario
+      await db.query(
+        `UPDATE students
+         SET allergeni_note = 'Noci e arachidi',
+             emergency_contact_name = 'Nonna Maria',
+             emergency_contact_phone = '+39 333 9998877',
+             emergency_contact_relation = 'Nonna'
+         WHERE id = $1`,
+        [marioId]
+      );
+      // Aggiungi delegato al ritiro per Mario
+      await db.query(
+        `INSERT INTO student_pickup_delegates (student_id, nome, cognome, relazione, telefono, documento_numero)
+         VALUES ($1, 'Paolo', 'Verdi', 'Zio', '+39 340 5556677', 'CI998877')`,
+        [marioId]
+      );
+      // Assegna pacchetto mensile 1 giorno a Mario per gennaio 2027 e aggiungi 1 presenza precedente per testare OVER_PACKAGE
+      await db.query(
+        `INSERT INTO student_monthly_tariffs (student_id, year, month, package_id, tariff_id, amount_paid, covered_days, scheduled_weekdays, start_date)
+         VALUES ($1, 2027, 1, '11111111-1111-1111-1111-111111111101', '22222222-2222-2222-2222-222222222201', 50.00, 1, '{2}', '2027-01-01')`,
+        [marioId]
+      );
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used, notes)
+         VALUES
+           ($1, '2027-01-05', true, 'PRESENT', false, ''),
+           ($1, '2027-01-07', true, 'PRESENT', false, ''),
+           ($1, $2, false, 'PLANNED', false, ''),
+           ($3, $2, false, 'PLANNED', false, ''),
+           ($1, $4, false, 'PLANNED', false, '')`,
+        [marioId, testDate, luigiId, offShiftDate]
+      );
+      // Turno per teacherUser SOLO su testDate (2027-01-12), NON su offShiftDate (2027-01-13)
+      await db.query(
+        `INSERT INTO teacher_shifts (user_id, shift_date, start_time, end_time, notes)
+         VALUES ($1, $2, '14:00', '17:30', 'Turno test')`,
+        [teacherUser.id, testDate]
+      );
+    });
+
+    afterAll(async () => {
+      await db.query(`DELETE FROM attendances WHERE date >= '2027-01-01' AND date <= '2027-02-28'`);
+      await db.query(`DELETE FROM teacher_shifts WHERE shift_date >= '2027-01-01' AND shift_date <= '2027-02-28'`);
+      await db.query(`DELETE FROM student_monthly_tariffs WHERE year = 2027`);
+      await db.query(`DELETE FROM student_pickup_delegates WHERE student_id = $1`, [marioId]);
+    });
+
+    it('Review Focus #3: off-shift TEACHER gets { has_shift: false, records: [] } on GET and 403 on POST', async () => {
+      const getRes = await request(app)
+        .get(`/api/attendances/expected?date=${offShiftDate}`)
+        .set('Authorization', `Bearer ${teacherToken}`);
+
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.data).toEqual({ has_shift: false, records: [] });
+
+      const postRes = await request(app)
+        .post('/api/attendances/bulk')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .send([{ student_id: marioId, date: offShiftDate, status: 'PRESENT', canteen_used: true }]);
+
+      expect(postRes.status).toBe(403);
+    });
+
+    it('on-shift TEACHER sees allergeni_note, pickup_delegates, emergency_contact, OVER_PACKAGE (not NO_PACKAGE), and can update status & canteen_used', async () => {
+      const getRes = await request(app)
+        .get(`/api/attendances/expected?date=${testDate}`)
+        .set('Authorization', `Bearer ${teacherToken}`);
+
+      expect(getRes.status).toBe(200);
+      expect(getRes.body.data.has_shift).toBe(true);
+      const mario = getRes.body.data.records.find(r => r.student_id === marioId);
+      const luigi = getRes.body.data.records.find(r => r.student_id === luigiId);
+
+      expect(mario.allergeni_note).toBe('Noci e arachidi');
+      expect(mario.emergency_contact).toEqual({
+        name: 'Nonna Maria',
+        phone: '+39 333 9998877',
+        relation: 'Nonna'
+      });
+      expect(mario.pickup_delegates.length).toBe(1);
+      expect(mario.pickup_delegates[0].nome).toBe('Paolo');
+      expect(mario.package_alert_state).toBe('OVER_PACKAGE');
+      // Luigi ha 0 covered_days -> NO_PACKAGE deve essere normalizzato a OK per TEACHER
+      expect(luigi.package_alert_state).toBe('OK');
+
+      // On-shift TEACHER può aggiornare status='PRESENT' e canteen_used=true
+      const postRes = await request(app)
+        .post('/api/attendances/bulk')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .send([{ student_id: marioId, date: testDate, status: 'PRESENT', canteen_used: true }]);
+
+      expect(postRes.status).toBe(200);
+      expect(postRes.body.data.records[0].status).toBe('PRESENT');
+      expect(postRes.body.data.records[0].is_present).toBe(true);
+      expect(postRes.body.data.records[0].canteen_used).toBe(true);
+
+      // Setting status='ABSENT' forces is_present=false and canteen_used=false
+      const absentRes = await request(app)
+        .post('/api/attendances/bulk')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .send([{ student_id: marioId, date: testDate, status: 'ABSENT', canteen_used: true }]);
+
+      expect(absentRes.status).toBe(200);
+      expect(absentRes.body.data.records[0].status).toBe('ABSENT');
+      expect(absentRes.body.data.records[0].is_present).toBe(false);
+      expect(absentRes.body.data.records[0].canteen_used).toBe(false);
+    });
+
+    it('GET /api/afterschool/week-summary reports missing_teacher_warning, unconfirmed_count, and hides minor details on off-shift days for TEACHER', async () => {
+      const teacherWeekRes = await request(app)
+        .get('/api/afterschool/week-summary?start_date=2027-01-11')
+        .set('Authorization', `Bearer ${teacherToken}`);
+
+      expect(teacherWeekRes.status).toBe(200);
+      const tue = teacherWeekRes.body.data.days.find(d => d.date === testDate);
+      const wed = teacherWeekRes.body.data.days.find(d => d.date === offShiftDate);
+
+      expect(tue.missing_teacher_warning).toBe(false);
+      expect(tue.students.length).toBeGreaterThan(0);
+
+      expect(wed.missing_teacher_warning).toBe(true);
+      expect(wed.unconfirmed_count).toBe(1);
+      expect(wed.present_count).toBe(0);
+      expect(wed.absent_count).toBe(0);
+      // Off-shift day for TEACHER: minor details hidden
+      expect(wed.students).toEqual([]);
+    });
+
+    it('POST /api/afterschool/populate-typical-week skips holidays/closures, inserts PLANNED with canteen_used=false, and returns package_warnings', async () => {
+      // Aggiungi una chiusura su 2027-01-19 (Martedì)
+      await db.query(
+        `INSERT INTO closure_days (date, title) VALUES ('2027-01-19', 'Chiusura Test') ON CONFLICT (date) DO NOTHING`
+      );
+      // Mario ha giorni_abbonamento {1,2,3,4,5} e covered_days = 1 per gennaio 2027 -> supererà covered_days!
+      const popRes = await request(app)
+        .post('/api/afterschool/populate-typical-week')
+        .set('Authorization', `Bearer ${officeToken}`)
+        .send({ week_start: '2027-01-18' });
+
+      expect(popRes.status).toBe(200);
+      expect(popRes.body.success).toBe(true);
+      expect(popRes.body.data.skipped_dates).toContain('2027-01-19');
+      expect(popRes.body.data.inserted_count).toBeGreaterThan(0);
+      expect(popRes.body.data.package_warnings.some(w => w.student_id === marioId)).toBe(true);
+
+      const jan18Res = await request(app)
+        .get('/api/attendances/expected?date=2027-01-18')
+        .set('Authorization', `Bearer ${officeToken}`);
+      const marioJan18 = jan18Res.body.data.records.find(r => r.student_id === marioId);
+      expect(marioJan18).toBeDefined();
+      expect(marioJan18.status).toBe('PLANNED');
+      expect(marioJan18.is_present).toBe(false);
+      expect(marioJan18.canteen_used).toBe(false);
+
+      await db.query(`DELETE FROM closure_days WHERE date = '2027-01-19'`);
     });
   });
 });

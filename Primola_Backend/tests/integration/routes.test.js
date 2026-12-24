@@ -75,7 +75,7 @@ describe('API Integration Endpoints', () => {
     it('should allow ADMIN or STAFF to register student', async () => {
       const payload = {
         student: { first_name: 'Mario', last_name: 'Rossi' },
-        tutors: [{ first_name: 'P', last_name: 'R', phone: '123' }]
+        tutors: [{ first_name: 'Paolo', last_name: 'Rossi', phone: '333123456' }]
       };
       studentRepository.createStudentWithTutors.mockResolvedValue({ id: 5, ...payload.student });
 
@@ -115,8 +115,7 @@ describe('API Integration Endpoints', () => {
   describe('PUT /api/students/:id', () => {
     it('should return 200 when student updated', async () => {
       const payload = {
-        student: { first_name: 'Mario Modificato', last_name: 'Rossi' },
-        tutors: []
+        student: { first_name: 'Mario Modificato', last_name: 'Rossi' }
       };
       studentRepository.updateStudentWithTutors.mockResolvedValue({ student: { id: 's1', ...payload.student }, tutors: [] });
 
@@ -149,6 +148,7 @@ describe('API Integration Endpoints', () => {
     });
 
     it('should return 200 with attendances list', async () => {
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(true);
       attendanceRepository.getExpectedStudents.mockResolvedValue([{ student_id: 1 }]);
       const res = await request(app)
         .get('/api/attendances/expected?date=2026-10-22')
@@ -156,13 +156,16 @@ describe('API Integration Endpoints', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.length).toBe(1);
+      expect(res.body.data.has_shift).toBe(true);
+      expect(res.body.data.records.length).toBe(1);
     });
   });
 
   describe('POST /api/attendances/bulk', () => {
     it('should return 200 on successful bulk upsert', async () => {
       const records = [{ student_id: 1, is_present: true, date: '2026-10-22' }];
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(true);
+      attendanceRepository.getExpectedStudents.mockResolvedValue([{ student_id: 1, status: 'PLANNED' }]);
       attendanceRepository.bulkUpsertAttendances.mockResolvedValue(records);
 
       const res = await request(app)

@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { OperationalMonthlyReport } from '../../core/models';
 import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
+import { getSelectableYears } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-afterschool-reports',
@@ -200,7 +201,7 @@ export class AfterschoolReportsComponent implements OnInit {
     { value: 7, name: 'Luglio' }, { value: 8, name: 'Agosto' }, { value: 9, name: 'Settembre' },
     { value: 10, name: 'Ottobre' }, { value: 11, name: 'Novembre' }, { value: 12, name: 'Dicembre' }
   ];
-  yearsList = [2024, 2025, 2026, 2027, 2028];
+  yearsList = getSelectableYears();
 
   operationalData = signal<OperationalMonthlyReport | null>(null);
   loading = signal(false);

@@ -3,7 +3,7 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { AfterschoolWeekSchedule, AfterschoolWeekDay, TeacherShift, User, ClosureDay, Student, AfterschoolStudentScheduleItem } from '../../core/models';
+import { AfterschoolWeekSchedule, AfterschoolWeekDay, TeacherShift, User, ClosureDay, Student, AfterschoolStudentScheduleItem, PackageWarning } from '../../core/models';
 import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.util';
 
 @Component({
@@ -105,6 +105,15 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
           <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <button
               type="button"
+              (click)="populateTypicalWeek()"
+              [disabled]="populatingTypicalWeek() || loading()"
+              class="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+            >
+              <span>🗓️</span>
+              <span>{{ populatingTypicalWeek() ? 'Popolamento...' : 'Popola da Settimana Tipo' }}</span>
+            </button>
+            <button
+              type="button"
               (click)="copyPreviousWeekStudents()"
               [disabled]="copyingStudents() || loading()"
               class="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
@@ -192,6 +201,24 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
         </div>
       }
 
+      <!-- Package Overflow Warnings Banner -->
+      @if (packageWarnings().length > 0) {
+        <div class="p-4 bg-amber-50 border border-amber-300 text-amber-950 rounded-2xl text-xs sm:text-sm space-y-2 shadow-xs">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold flex items-center gap-1.5">
+              <span>⚠️</span>
+              <span>Avvisi Superamento Pacchetto Mensile ({{ packageWarnings().length }})</span>
+            </span>
+            <button (click)="packageWarnings.set([])" class="text-amber-700 hover:text-amber-900 font-bold min-w-[32px] min-h-[32px]">&times;</button>
+          </div>
+          <ul class="space-y-1 pl-5 list-disc text-xs font-semibold">
+            @for (w of packageWarnings(); track w.student_id + '-' + w.year + '-' + w.month) {
+              <li>{{ w.last_name }} {{ w.first_name }} ({{ w.month }}/{{ w.year }}): {{ w.scheduled_days }}/{{ w.covered_days }} giorni pianificati</li>
+            }
+          </ul>
+        </div>
+      }
+
       <!-- Mobile Daily Carousel (< md) -->
       @if ((schedule()?.days || []).length > 0) {
         <div class="block md:hidden space-y-3">
@@ -274,7 +301,8 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
             [ngClass]="{
               'border-amber-400 ring-2 ring-amber-400/40 shadow-xl shadow-amber-500/15 border-l-[6px] border-l-amber-500': isToday,
               'border-rose-300/80 bg-rose-50/20 shadow-2xs': !isToday && (holiday || isClosure),
-              'border-slate-200/90 shadow-2xs hover:shadow-xs': !isToday && !holiday && !isClosure
+              'border-amber-400 bg-amber-50/20 shadow-sm': !isToday && !holiday && !isClosure && day.missing_teacher_warning,
+              'border-slate-200/90 shadow-2xs hover:shadow-xs': !isToday && !holiday && !isClosure && !day.missing_teacher_warning
             }"
           >
             <!-- Day Column Header -->
@@ -335,15 +363,27 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
                 </div>
               }
 
-              <!-- Mini Stats (Bambini e Totale Pasti Mensa) -->
-              <div class="flex items-center justify-between mt-2 pt-2 border-t border-slate-200/60 text-[11px] font-semibold text-slate-500 gap-1.5">
+              <!-- Mini Stats (Bambini, Da confermare, Totale Pasti Mensa) -->
+              <div class="flex flex-wrap items-center justify-between mt-2 pt-2 border-t border-slate-200/60 text-[11px] font-semibold text-slate-500 gap-1.5">
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-teal-50 text-teal-800 border border-teal-200 font-bold text-[10px]">
                   🎒 Bambini: {{ day.expected_students_count }}
                 </span>
+                @if ((day.unconfirmed_count ?? 0) > 0) {
+                  <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-300 font-bold text-[10px]">
+                    ⏳ {{ day.unconfirmed_count }} da confermare
+                  </span>
+                }
                 <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-100/90 text-amber-900 border border-amber-300 font-bold text-[10px]">
                   🍽️ Mensa: {{ day.meals_count }}
                 </span>
               </div>
+
+              @if (day.missing_teacher_warning) {
+                <div class="mt-2 px-2.5 py-1.5 rounded-xl bg-rose-50 border border-rose-300 text-rose-800 text-[11px] font-extrabold flex items-center gap-1.5">
+                  <span>⚠️</span>
+                  <span>Nessun docente in turno</span>
+                </div>
+              }
             </div>
 
             <!-- Content Area: Teachers Shifts & Students List -->
@@ -1001,6 +1041,8 @@ export class AfterschoolCalendarComponent implements OnInit {
   readonly editingShiftId = signal<string | null>(null);
   readonly modalSaving = signal<boolean>(false);
   readonly modalError = signal<string | null>(null);
+  readonly populatingTypicalWeek = signal<boolean>(false);
+  readonly packageWarnings = signal<PackageWarning[]>([]);
 
   shiftForm = {
     user_id: '',
@@ -1101,6 +1143,36 @@ export class AfterschoolCalendarComponent implements OnInit {
     return parts.length === 3 ? String(Number(parts[2])) : '';
   }
 
+  populateTypicalWeek(): void {
+    if (!this.canEdit() || this.populatingTypicalWeek()) return;
+    if (!confirm('Vuoi popolare la settimana a partire dalla settimana tipo degli studenti? (Esclude festività/chiusure e non sovrascrive record esistenti)')) {
+      return;
+    }
+    const weekStart = this.getMondayIso(this.currentDate());
+    this.populatingTypicalWeek.set(true);
+    this.errorMessage.set(null);
+    this.copySuccessMessage.set(null);
+    this.packageWarnings.set([]);
+
+    this.api.populateTypicalWeek(weekStart).subscribe({
+      next: (res) => {
+        this.populatingTypicalWeek.set(false);
+        const inserted = res?.inserted_count ?? null;
+        this.packageWarnings.set(res?.package_warnings || []);
+        this.copySuccessMessage.set(
+          inserted !== null
+            ? `Popolamento settimana tipo completato (${inserted} inserimenti effettuati).`
+            : 'Settimana popolata da settimana tipo con successo.'
+        );
+        this.loadWeekSchedule();
+      },
+      error: (err) => {
+        this.populatingTypicalWeek.set(false);
+        this.errorMessage.set(err?.error?.error || 'Errore durante il popolamento dalla settimana tipo.');
+      }
+    });
+  }
+
   copyPreviousWeekStudents(): void {
     if (!this.canEdit() || this.copyingStudents()) return;
     if (!confirm('Vuoi copiare gli alunni pianificati dalla settimana precedente in questa settimana? (Esclude festività/chiusure e non sovrascrive record esistenti)')) {
@@ -1110,11 +1182,13 @@ export class AfterschoolCalendarComponent implements OnInit {
     this.copyingStudents.set(true);
     this.errorMessage.set(null);
     this.copySuccessMessage.set(null);
+    this.packageWarnings.set([]);
 
     this.api.copyPreviousWeekStudents(weekStart).subscribe({
       next: (res) => {
         this.copyingStudents.set(false);
         const copied = res?.copied_count ?? res?.copied ?? res?.inserted ?? null;
+        this.packageWarnings.set(res?.package_warnings || []);
         this.copySuccessMessage.set(
           copied !== null
             ? `Copia alunni completata (${copied} inserimenti effettuati).`

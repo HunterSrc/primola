@@ -129,11 +129,11 @@ describe('Financial & Operational Reports API Tests', () => {
 
       expect(novRes.status).toBe(200);
       const novData = novRes.body.data;
-      // Nel seed di novembre (D11): Mario (200) + Luigi (130) + Sofia (90) + Emma (170) + Leonardo (200) assegnati = 790
-      // Pasti: 4 * 6.00 = 24.00 (Mario 2 saldati = 12.00; Sofia 1 + Emma 1 da incassare = 12.00)
+      // Nel seed di novembre: Mario (200) + Luigi (130) + Sofia (90) + Emma (170) + Leonardo (200) assegnati = 790
+      // Pasti: 4 * 6.00 = 24.00. Nessun incasso cash registrato in afterschool_payments nel seed -> actual = 0, pending = 814
       expect(novData.doposcuola.revenues.expected).toBe(814);
-      expect(novData.doposcuola.revenues.actual).toBe(802);
-      expect(novData.doposcuola.revenues.pending).toBe(12);
+      expect(novData.doposcuola.revenues.actual).toBe(0);
+      expect(novData.doposcuola.revenues.pending).toBe(814);
       expect(novData.doposcuola.revenues.actual_days).toBe(5);
       expect(novData.doposcuola.revenues.expected_meals).toBe(4);
       expect(novData.doposcuola.revenues.actual_meals).toBe(4);
@@ -314,6 +314,177 @@ describe('Financial & Operational Reports API Tests', () => {
 
       expect(delRes.status).toBe(200);
       expect(delRes.body.success).toBe(true);
+    });
+  });
+
+  describe('Cash-Basis Financial Monthly Report, Courses Balance & Status=PRESENT Filtering', () => {
+    it('counts Nov package + Oct meals paid on 2026-11-05 in Nov actual (not Oct), while unpaid Nov package is 0 in actual and in pending', async () => {
+      // Create 2 isolated students for 2027-10 / 2027-11 so seed data doesn't interfere
+      const s1Res = await request(app)
+        .post('/api/students')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student: {
+            first_name: 'Cash',
+            last_name: 'Paid',
+            data_nascita: '2016-05-10',
+            emergency_contact_name: 'Nonna Paid',
+            emergency_contact_phone: '3339998877'
+          },
+          tutors: [{ first_name: 'Anna', last_name: 'Paid', phone: '3331112233', is_main_contact: true }]
+        });
+      expect(s1Res.status).toBe(201);
+      const s1Id = s1Res.body.data.student_id;
+
+      const s2Res = await request(app)
+        .post('/api/students')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student: {
+            first_name: 'Cash',
+            last_name: 'Unpaid',
+            data_nascita: '2016-05-11',
+            emergency_contact_name: 'Nonna Unpaid',
+            emergency_contact_phone: '3339998878'
+          },
+          tutors: [{ first_name: 'Luca', last_name: 'Unpaid', phone: '3334445566', is_main_contact: true }]
+        });
+      expect(s2Res.status).toBe(201);
+      const s2Id = s2Res.body.data.student_id;
+
+      // Record 1 PRESENT + canteen_used=true for s1 on 2027-10-15 (October meal = €6.00)
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES ($1, '2027-10-15', true, 'PRESENT', true)`,
+        [s1Id]
+      );
+
+      // Assign November 2027 package to s1 (€90) and s2 (€48)
+      const pkg1Res = await request(app)
+        .post('/api/payments/assign-tariff')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: s1Id,
+          year: 2027,
+          month: 11,
+          package_id: '11111111-1111-1111-1111-111111111102',
+          tariff_id: '22222222-2222-2222-2222-222222222202',
+          amount_paid: 90,
+          covered_days: 8
+        });
+      expect(pkg1Res.status).toBe(201);
+      const s1TariffId = pkg1Res.body.data.id;
+
+      const pkg2Res = await request(app)
+        .post('/api/payments/assign-tariff')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: s2Id,
+          year: 2027,
+          month: 11,
+          package_id: '11111111-1111-1111-1111-111111111101',
+          tariff_id: '22222222-2222-2222-2222-222222222201',
+          amount_paid: 48,
+          covered_days: 4
+        });
+      expect(pkg2Res.status).toBe(201);
+
+      // Collect s1's November package (€90) + October meal (€6) on 2027-11-05
+      const collectRes = await request(app)
+        .post('/api/payments/collect')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: s1Id,
+          payment_date: '2027-11-05',
+          payment_method: 'BONIFICO',
+          tariff_ids: [s1TariffId],
+          meals_periods: [{ year: 2027, month: 10 }]
+        });
+      expect(collectRes.status).toBe(201);
+
+      // October 2027 financial report: actual MUST be 0 (paid on 2027-11-05)
+      const octFin = await request(app)
+        .get('/api/reports/financial-monthly?year=2027&month=10')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(octFin.status).toBe(200);
+      expect(octFin.body.data.doposcuola.revenues.actual).toBe(0);
+
+      // November 2027 financial report: actual MUST be 96 (90 Nov package + 6 Oct meals paid on 2027-11-05),
+      // while s2's unpaid Nov package (€48) contributes 0 to actual and appears in pending (48)
+      const novFin = await request(app)
+        .get('/api/reports/financial-monthly?year=2027&month=11')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(novFin.status).toBe(200);
+      expect(novFin.body.data.doposcuola.revenues.actual).toBe(96);
+      expect(novFin.body.data.doposcuola.revenues.pending).toBe(48);
+      expect(novFin.body.data.summary.total_actual_revenues).toBe(96);
+      expect(Array.isArray(novFin.body.data.courses_balance)).toBe(true);
+
+      // Dedicated GET /api/reports/courses-balance
+      const cbRes = await request(app)
+        .get('/api/reports/courses-balance?status=ALL')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(cbRes.status).toBe(200);
+      expect(Array.isArray(cbRes.body.data.courses)).toBe(true);
+
+      const cbOffice = await request(app)
+        .get('/api/reports/courses-balance?status=ALL')
+        .set('Authorization', `Bearer ${officeToken}`);
+      expect(cbOffice.status).toBe(403);
+    });
+
+    it('getDailyReport, getMensaReport and getMonthlyReport count ONLY status = PRESENT (and meals only when PRESENT + canteen_used)', async () => {
+      const sRes = await request(app)
+        .post('/api/students')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student: {
+            first_name: 'Status',
+            last_name: 'Filter',
+            data_nascita: '2016-05-12',
+            emergency_contact_name: 'Nonna Filter',
+            emergency_contact_phone: '3339998879'
+          },
+          tutors: [{ first_name: 'Marco', last_name: 'Filter', phone: '3337778899', is_main_contact: true }]
+        });
+      expect(sRes.status).toBe(201);
+      const sId = sRes.body.data.student_id;
+
+      // Insert 1 PLANNED (even with is_present=true, canteen_used=true) and 1 ABSENT and 1 PRESENT on 2028-02-10..12
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES
+           ($1, '2028-02-10', true, 'PLANNED', true),
+           ($1, '2028-02-11', false, 'ABSENT', true),
+           ($1, '2028-02-12', true, 'PRESENT', true)`,
+        [sId]
+      );
+
+      const dailyPlanned = await request(app)
+        .get('/api/reports/attendances?date=2028-02-10')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(dailyPlanned.status).toBe(200);
+      expect(dailyPlanned.body.data.statistics.present).toBe(0);
+
+      const dailyPresent = await request(app)
+        .get('/api/reports/attendances?date=2028-02-12')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(dailyPresent.status).toBe(200);
+      expect(dailyPresent.body.data.statistics.present).toBe(1);
+
+      const mensaRes = await request(app)
+        .get('/api/reports/mensa?year=2028&month=2')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(mensaRes.status).toBe(200);
+      expect(mensaRes.body.data.deliveredTotal).toBe(1);
+
+      const monthlyRes = await request(app)
+        .get('/api/reports/monthly?year=2028&month=2')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(monthlyRes.status).toBe(200);
+      expect(monthlyRes.body.data.summary.totalPresent).toBe(1);
+      expect(monthlyRes.body.data.summary.totalUnjustifiedAbsent).toBe(1);
+      expect(monthlyRes.body.data.summary.totalMeals).toBe(1);
     });
   });
 });

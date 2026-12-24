@@ -185,7 +185,7 @@ describe('AuthService', () => {
       expect(service.canViewReports()).toBe(false);
       expect(service.canViewCompensation()).toBe(false);
       expect(service.canManageAttendanceStudents()).toBe(false);
-      expect(service.canManageAttendanceMeals()).toBe(false);
+      expect(service.canManageAttendanceMeals()).toBe(true);
       expect(service.canManageAttendanceExcuses()).toBe(false);
     });
 

@@ -5,8 +5,12 @@ import { ApiService } from '../../core/services/api.service';
 import {
   MonthlyBillingSummary,
   StudentMonthlyBilling,
-  AfterschoolPackage
+  AfterschoolPackage,
+  AssignedTariff,
+  CollectPaymentPeriod,
+  PaymentMethod
 } from '../../core/models';
+import { getSelectableYears } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-payments-dashboard',
@@ -76,7 +80,7 @@ import {
           <p class="text-xl sm:text-2xl font-black text-emerald-700 mt-1">
             {{ (billingData()?.totals?.total_packages_revenue ?? 0) | currency:'EUR':'symbol':'1.2-2' }}
           </p>
-          <p class="text-[11px] text-slate-400 mt-0.5">Incassate all'assegnazione</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Assegnati nel mese (incasso separato)</p>
         </div>
 
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
@@ -149,26 +153,20 @@ import {
             </div>
           </div>
 
-          <!-- Alert Mese Precedente Da Saldare -->
-          <div *ngIf="stu.previous_month_pending?.has_pending" class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2">
+          <!-- Saldo Inizio Mese / Arretrati -->
+          <div *ngIf="getOpeningBalanceTotal(stu) > 0 || stu.previous_month_pending?.has_pending" class="p-3 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs space-y-2">
             <div class="font-bold flex items-center justify-between gap-2">
-              <span>⚠️ Da saldare {{ getMonthName(stu.previous_month_pending!.month) }}:</span>
-              <span class="text-rose-700">{{ stu.previous_month_pending!.total_pending | currency:'EUR':'symbol':'1.2-2' }}</span>
+              <span>Saldo Inizio Mese:</span>
+              <span class="text-rose-700">{{ getOpeningBalanceTotal(stu) | currency:'EUR':'symbol':'1.2-2' }}</span>
             </div>
-            <div class="text-[11px] text-amber-800">
-              <span *ngIf="!stu.previous_month_pending!.meals_paid && stu.previous_month_pending!.meals_count > 0">
-                {{ stu.previous_month_pending!.meals_count }} pasti ({{ stu.previous_month_pending!.meals_total | currency:'EUR':'symbol':'1.2-2' }})
-              </span>
-              <span *ngIf="!stu.previous_month_pending!.meals_paid && stu.previous_month_pending!.meals_count > 0 && !stu.previous_month_pending!.extra_paid && stu.previous_month_pending!.extra_days_count > 0"> + </span>
-              <span *ngIf="!stu.previous_month_pending!.extra_paid && stu.previous_month_pending!.extra_days_count > 0">
-                {{ stu.previous_month_pending!.extra_days_count }} extra ({{ stu.previous_month_pending!.extra_days_total | currency:'EUR':'symbol':'1.2-2' }})
-              </span>
+            <div *ngIf="(stu.arrears?.total_arrears ?? 0) > 0" class="text-[11px] text-amber-800">
+              Include arretrati mesi precedenti: <strong>{{ stu.arrears!.total_arrears | currency:'EUR':'symbol':'1.2-2' }}</strong>
             </div>
             <button
-              (click)="openSettleModal(stu, stu.previous_month_pending!.year, stu.previous_month_pending!.month)"
+              (click)="openCollectModal(stu)"
               class="w-full min-h-[44px] inline-flex items-center justify-center px-3 py-2 text-xs font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-xl transition-colors cursor-pointer"
             >
-              💳 Salda {{ getMonthName(stu.previous_month_pending!.month) }}
+              💳 Incassa Saldo
             </button>
           </div>
 
@@ -178,10 +176,17 @@ import {
             <div class="flex flex-wrap items-center gap-2">
               <div
                 *ngFor="let pkg of stu.assigned_packages"
-                class="inline-flex items-center gap-2 px-3 py-2 text-xs rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200"
+                class="inline-flex items-center gap-2 px-3 py-2 text-xs rounded-xl border"
+                [ngClass]="pkg.is_paid ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-amber-50 text-amber-900 border-amber-200'"
               >
                 <span class="font-semibold">{{ pkg.package_name }}</span>
-                <span class="text-[11px] font-bold text-emerald-700">({{ pkg.amount_paid | currency:'EUR':'symbol':'1.2-2' }})</span>
+                <span class="text-[11px] font-bold">({{ pkg.amount_paid | currency:'EUR':'symbol':'1.2-2' }})</span>
+                <span
+                  class="px-1.5 py-0.5 text-[10px] font-bold rounded-full"
+                  [ngClass]="pkg.is_paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                >
+                  {{ getPackageStatusLabel(pkg) }}
+                </span>
                 <button
                   (click)="removePackage(pkg.id)"
                   class="min-w-[32px] min-h-[32px] inline-flex items-center justify-center text-rose-500 hover:text-rose-700 font-bold text-sm cursor-pointer"
@@ -225,11 +230,10 @@ import {
           </div>
 
           <button
-            (click)="openSettleModal(stu)"
-            [disabled]="(!stu.extra_days_count && !stu.meals_count) || (stu.extra_paid && stu.meals_paid)"
-            class="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
+            (click)="openCollectModal(stu)"
+            class="w-full min-h-[44px] px-4 py-2.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
           >
-            💳 Salda Fine Mese
+            💳 Incassa / Storico
           </button>
         </div>
       </div>
@@ -269,26 +273,20 @@ import {
                   <div class="font-bold text-slate-800">{{ stu.last_name }} {{ stu.first_name }}</div>
                   <div class="text-[11px] text-slate-400">{{ stu.school || 'Scuola non specificata' }}</div>
 
-                  <!-- Alert Mese Precedente Da Saldare -->
-                  <div *ngIf="stu.previous_month_pending?.has_pending" class="mt-2 p-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] space-y-1">
-                    <div class="font-bold flex items-center gap-1">
-                      <span>⚠️ Da saldare {{ getMonthName(stu.previous_month_pending!.month) }}:</span>
-                      <span class="text-rose-700">{{ stu.previous_month_pending!.total_pending | currency:'EUR':'symbol':'1.2-2' }}</span>
+                  <!-- Saldo Inizio Mese / Arretrati -->
+                  <div *ngIf="getOpeningBalanceTotal(stu) > 0 || stu.previous_month_pending?.has_pending" class="mt-2 p-2 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-[11px] space-y-1">
+                    <div class="font-bold flex items-center justify-between gap-1">
+                      <span>Saldo Inizio Mese:</span>
+                      <span class="text-rose-700">{{ getOpeningBalanceTotal(stu) | currency:'EUR':'symbol':'1.2-2' }}</span>
                     </div>
-                    <div class="text-[10px] text-amber-800">
-                      <span *ngIf="!stu.previous_month_pending!.meals_paid && stu.previous_month_pending!.meals_count > 0">
-                        {{ stu.previous_month_pending!.meals_count }} pasti ({{ stu.previous_month_pending!.meals_total | currency:'EUR':'symbol':'1.2-2' }})
-                      </span>
-                      <span *ngIf="!stu.previous_month_pending!.meals_paid && stu.previous_month_pending!.meals_count > 0 && !stu.previous_month_pending!.extra_paid && stu.previous_month_pending!.extra_days_count > 0"> + </span>
-                      <span *ngIf="!stu.previous_month_pending!.extra_paid && stu.previous_month_pending!.extra_days_count > 0">
-                        {{ stu.previous_month_pending!.extra_days_count }} extra ({{ stu.previous_month_pending!.extra_days_total | currency:'EUR':'symbol':'1.2-2' }})
-                      </span>
+                    <div *ngIf="(stu.arrears?.total_arrears ?? 0) > 0" class="text-[10px] text-amber-800">
+                      Arretrati: <strong>{{ stu.arrears!.total_arrears | currency:'EUR':'symbol':'1.2-2' }}</strong>
                     </div>
                     <button
-                      (click)="openSettleModal(stu, stu.previous_month_pending!.year, stu.previous_month_pending!.month)"
+                      (click)="openCollectModal(stu)"
                       class="inline-flex items-center px-2 py-0.5 text-[10px] font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-md transition-colors cursor-pointer"
                     >
-                      💳 Salda {{ getMonthName(stu.previous_month_pending!.month) }}
+                      💳 Incassa Saldo
                     </button>
                   </div>
                 </td>
@@ -298,10 +296,17 @@ import {
                   <div class="flex flex-wrap items-center gap-1.5">
                     <div
                       *ngFor="let pkg of stu.assigned_packages"
-                      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-xl bg-emerald-50 text-emerald-900 border border-emerald-200"
+                      class="inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-xl border"
+                      [ngClass]="pkg.is_paid ? 'bg-emerald-50 text-emerald-900 border-emerald-200' : 'bg-amber-50 text-amber-900 border-amber-200'"
                     >
                       <span class="font-semibold">{{ pkg.package_name }}</span>
-                      <span class="text-[10px] font-bold text-emerald-700">({{ pkg.amount_paid | currency:'EUR':'symbol':'1.2-2' }})</span>
+                      <span class="text-[10px] font-bold">({{ pkg.amount_paid | currency:'EUR':'symbol':'1.2-2' }})</span>
+                      <span
+                        class="px-1.5 py-0.5 text-[9px] font-bold rounded-full"
+                        [ngClass]="pkg.is_paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
+                      >
+                        {{ getPackageStatusLabel(pkg) }}
+                      </span>
                       <button
                         (click)="removePackage(pkg.id)"
                         class="text-rose-500 hover:text-rose-700 font-bold text-xs cursor-pointer ml-1"
@@ -392,12 +397,11 @@ import {
                 <!-- Azioni -->
                 <td class="px-4 py-3.5 text-right whitespace-nowrap">
                   <button
-                    (click)="openSettleModal(stu)"
-                    [disabled]="(!stu.extra_days_count && !stu.meals_count) || (stu.extra_paid && stu.meals_paid)"
-                    class="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all cursor-pointer disabled:opacity-30 disabled:cursor-not-allowed"
-                    title="Registra saldo fine mese"
+                    (click)="openCollectModal(stu)"
+                    class="px-3 py-1.5 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl transition-all cursor-pointer"
+                    title="Incassa voci selezionate e visualizza storico movimenti"
                   >
-                    💳 Salda
+                    💳 Incassa
                   </button>
                 </td>
               </tr>
@@ -582,6 +586,202 @@ import {
           </div>
         </div>
       </div>
+
+      <!-- MODALE UNIFICATO INCASSO & STORICO MOVIMENTI -->
+      <div *ngIf="showCollectModal() && selectedStudent() as stu" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90dvh] overflow-y-auto p-6 space-y-5">
+          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 class="text-base font-bold text-slate-800">
+                💳 Incasso Unificato & Movimenti:
+                <span class="text-emerald-700">{{ stu.last_name }} {{ stu.first_name }}</span>
+              </h3>
+              <p class="text-xs text-slate-500 mt-0.5">
+                Saldo Inizio Mese: <strong class="text-rose-700">{{ getOpeningBalanceTotal(stu) | currency:'EUR':'symbol':'1.2-2' }}</strong>
+                <span class="ml-2">· Totale selezionato: <strong class="text-emerald-700">{{ getCollectionSelectedTotal() | currency:'EUR':'symbol':'1.2-2' }}</strong></span>
+              </p>
+            </div>
+            <button (click)="closeCollectModal()" class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
+          </div>
+
+          <!-- Voci da Incassare -->
+          <div class="space-y-3 text-xs">
+            <!-- Pacchetti Mese Corrente -->
+            <div *ngIf="getUnpaidCurrentPackages(stu).length > 0" class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+              <div class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Pacchetti {{ getMonthName(selectedMonth) }} {{ selectedYear }}</div>
+              <label *ngFor="let pkg of getUnpaidCurrentPackages(stu)" class="flex items-center justify-between gap-2 cursor-pointer">
+                <span class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [checked]="isTariffSelected(pkg.tariff_id || pkg.id)"
+                    (change)="toggleTariffSelection(pkg.tariff_id || pkg.id)"
+                    class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span class="font-semibold text-slate-800">{{ pkg.package_name }}</span>
+                </span>
+                <span class="font-bold text-amber-700">{{ pkg.amount_paid | currency:'EUR':'symbol':'1.2-2' }}</span>
+              </label>
+            </div>
+
+            <!-- Arretrati Mesi Precedenti -->
+            <div *ngIf="(stu.arrears?.unpaid_packages?.length || 0) > 0 || (stu.arrears?.periods?.length || 0) > 0" class="p-3 bg-amber-50/70 rounded-xl border border-amber-200 space-y-2">
+              <div class="font-bold text-amber-900 uppercase tracking-wider text-[11px]">Arretrati Mesi Precedenti</div>
+              <label *ngFor="let pkg of stu.arrears?.unpaid_packages || []" class="flex items-center justify-between gap-2 cursor-pointer">
+                <span class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [checked]="isTariffSelected(pkg.tariff_id || pkg.id)"
+                    (change)="toggleTariffSelection(pkg.tariff_id || pkg.id)"
+                    class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span class="font-semibold text-slate-800">Pacchetto {{ pkg.package_name }} ({{ getMonthName(pkg.month) }} {{ pkg.year }})</span>
+                </span>
+                <span class="font-bold text-rose-700">{{ pkg.amount_paid | currency:'EUR':'symbol':'1.2-2' }}</span>
+              </label>
+
+              <div *ngFor="let per of stu.arrears?.periods || []" class="space-y-1.5 pt-1 border-t border-amber-200/70">
+                <div class="font-semibold text-amber-900">{{ getMonthName(per.month) }} {{ per.year }}</div>
+                <label *ngIf="per.extra_residual > 0" class="flex items-center justify-between gap-2 cursor-pointer">
+                  <span class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      [checked]="isExtraPeriodSelected(per.year, per.month)"
+                      (change)="toggleExtraPeriod(per.year, per.month)"
+                      class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                    />
+                    <span>Extra ({{ per.extra_days }} gg)</span>
+                  </span>
+                  <span class="font-bold text-rose-700">{{ per.extra_residual | currency:'EUR':'symbol':'1.2-2' }}</span>
+                </label>
+                <label *ngIf="per.meals_residual > 0" class="flex items-center justify-between gap-2 cursor-pointer">
+                  <span class="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      [checked]="isMealsPeriodSelected(per.year, per.month)"
+                      (change)="toggleMealsPeriod(per.year, per.month)"
+                      class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                    />
+                    <span>Pasti ({{ per.meals_count }})</span>
+                  </span>
+                  <span class="font-bold text-rose-700">{{ per.meals_residual | currency:'EUR':'symbol':'1.2-2' }}</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Extra e Pasti Mese Corrente -->
+            <div *ngIf="(!stu.extra_paid && stu.extra_days_total > 0) || (!stu.meals_paid && stu.meals_total > 0)" class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+              <div class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Extra & Pasti {{ getMonthName(selectedMonth) }} {{ selectedYear }}</div>
+              <label *ngIf="!stu.extra_paid && stu.extra_days_total > 0" class="flex items-center justify-between gap-2 cursor-pointer">
+                <span class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [checked]="isExtraPeriodSelected(selectedYear, selectedMonth)"
+                    (change)="toggleExtraPeriod(selectedYear, selectedMonth)"
+                    class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span>Extra Giorni ({{ stu.extra_days_count }})</span>
+                </span>
+                <span class="font-bold text-amber-700">{{ stu.extra_days_total | currency:'EUR':'symbol':'1.2-2' }}</span>
+              </label>
+              <label *ngIf="!stu.meals_paid && stu.meals_total > 0" class="flex items-center justify-between gap-2 cursor-pointer">
+                <span class="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    [checked]="isMealsPeriodSelected(selectedYear, selectedMonth)"
+                    (change)="toggleMealsPeriod(selectedYear, selectedMonth)"
+                    class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
+                  />
+                  <span>Pasti ({{ stu.meals_count }})</span>
+                </span>
+                <span class="font-bold text-blue-700">{{ stu.meals_total | currency:'EUR':'symbol':'1.2-2' }}</span>
+              </label>
+            </div>
+
+            <!-- Campi Pagamento -->
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Data Incasso *</label>
+                <input
+                  type="date"
+                  [(ngModel)]="collectPaymentDate"
+                  class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Metodo *</label>
+                <select
+                  [(ngModel)]="collectPaymentMethod"
+                  class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 bg-white"
+                >
+                  <option *ngFor="let m of collectPaymentMethods" [value]="m">{{ m }}</option>
+                </select>
+              </div>
+              <div>
+                <label class="block text-xs font-semibold text-slate-700 mb-1">Riferimento Ricevuta</label>
+                <input
+                  type="text"
+                  [(ngModel)]="collectReceiptReference"
+                  placeholder="es. RIC-2026-001"
+                  class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">Note</label>
+              <input
+                type="text"
+                [(ngModel)]="collectNotes"
+                placeholder="Note opzionali..."
+                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
+              />
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
+            <button
+              (click)="closeCollectModal()"
+              class="min-h-[44px] px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
+            >
+              Chiudi
+            </button>
+            <button
+              (click)="submitCollectPayment()"
+              [disabled]="!collectPaymentDate || !collectPaymentMethod || !hasSelectedCollectItems() || isSubmitting()"
+              class="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-emerald-600 hover:bg-emerald-700 rounded-xl shadow-sm transition-colors cursor-pointer disabled:opacity-50"
+            >
+              {{ isSubmitting() ? 'Registrazione...' : 'Registra Incasso' }}
+            </button>
+          </div>
+
+          <!-- Storico Movimenti con Storno -->
+          <div class="pt-4 border-t border-slate-200 space-y-2">
+            <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider">Storico Movimenti</h4>
+            <div *ngIf="!stu.movements || stu.movements.length === 0" class="text-xs text-slate-400 italic">
+              Nessun movimento registrato.
+            </div>
+            <div *ngFor="let mov of stu.movements || []" class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+              <div>
+                <div class="font-bold text-slate-800">
+                  {{ mov.total_amount | currency:'EUR':'symbol':'1.2-2' }}
+                  <span class="ml-1 px-1.5 py-0.5 text-[10px] font-semibold rounded bg-slate-200 text-slate-700">{{ mov.payment_method }}</span>
+                </div>
+                <div class="text-[11px] text-slate-500">
+                  Data: {{ mov.payment_date }}
+                  <span *ngIf="mov.receipt_reference"> · Rif: {{ mov.receipt_reference }}</span>
+                </div>
+              </div>
+              <button
+                type="button"
+                (click)="stornoMovement(mov.id)"
+                class="px-2.5 py-1 text-[11px] font-semibold text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-200 rounded-lg cursor-pointer"
+              >
+                Storna
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
   `
 })
@@ -606,7 +806,7 @@ export class PaymentsDashboardComponent implements OnInit {
     { value: 12, name: 'Dicembre' }
   ];
 
-  readonly yearsList = [2024, 2025, 2026, 2027, 2028];
+  readonly yearsList = getSelectableYears();
 
   billingData = signal<MonthlyBillingSummary | null>(null);
   availablePackages = signal<AfterschoolPackage[]>([]);
@@ -637,6 +837,17 @@ export class PaymentsDashboardComponent implements OnInit {
   settleMealsCheck = false;
   settlePaymentMethod = 'Bonifico';
   settleNotes = '';
+
+  // Modale Unificato Incasso & Movimenti
+  readonly collectPaymentMethods: PaymentMethod[] = ['CONTANTI', 'POS', 'BONIFICO'];
+  showCollectModal = signal<boolean>(false);
+  selectedTariffIds = signal<Set<string>>(new Set());
+  selectedExtraPeriods = signal<Set<string>>(new Set());
+  selectedMealsPeriods = signal<Set<string>>(new Set());
+  collectPaymentDate = new Date().toISOString().slice(0, 10);
+  collectPaymentMethod: PaymentMethod = 'BONIFICO';
+  collectReceiptReference = '';
+  collectNotes = '';
 
   ngOnInit(): void {
     this.loadPackagesCatalog();
@@ -835,6 +1046,191 @@ export class PaymentsDashboardComponent implements OnInit {
       error: (err) => {
         this.isSubmitting.set(false);
         this.showAlert(err.error?.error || 'Errore durante la registrazione del saldo', 'error');
+      }
+    });
+  }
+
+  getPackageStatusLabel(pkg: AssignedTariff): string {
+    return pkg.is_paid ? 'Incassato' : 'Da incassare';
+  }
+
+  getOpeningBalanceTotal(stu: StudentMonthlyBilling): number {
+    if (stu.opening_balance?.total_due !== undefined) {
+      return Number(stu.opening_balance.total_due);
+    }
+    const unpaidPkgs = (stu.assigned_packages || [])
+      .filter(p => !p.is_paid)
+      .reduce((sum, p) => sum + Number(p.amount_paid || 0), 0);
+    const arrears = Number(stu.arrears?.total_arrears ?? stu.previous_month_pending?.total_pending ?? 0);
+    return Number((unpaidPkgs + arrears).toFixed(2));
+  }
+
+  getUnpaidCurrentPackages(stu: StudentMonthlyBilling): AssignedTariff[] {
+    return (stu.assigned_packages || []).filter(p => !p.is_paid);
+  }
+
+  private periodKey(year: number, month: number): string {
+    return `${year}-${month}`;
+  }
+
+  openCollectModal(stu: StudentMonthlyBilling): void {
+    this.selectedStudent.set(stu);
+    const tariffSet = new Set<string>();
+    for (const pkg of this.getUnpaidCurrentPackages(stu)) {
+      tariffSet.add(pkg.tariff_id || pkg.id);
+    }
+    for (const pkg of stu.arrears?.unpaid_packages || []) {
+      tariffSet.add(pkg.tariff_id || pkg.id);
+    }
+
+    const extraSet = new Set<string>();
+    const mealsSet = new Set<string>();
+    for (const per of stu.arrears?.periods || []) {
+      if (per.extra_residual > 0) extraSet.add(this.periodKey(per.year, per.month));
+      if (per.meals_residual > 0) mealsSet.add(this.periodKey(per.year, per.month));
+    }
+    if (!stu.extra_paid && stu.extra_days_total > 0) {
+      extraSet.add(this.periodKey(Number(this.selectedYear), Number(this.selectedMonth)));
+    }
+    if (!stu.meals_paid && stu.meals_total > 0) {
+      mealsSet.add(this.periodKey(Number(this.selectedYear), Number(this.selectedMonth)));
+    }
+
+    this.selectedTariffIds.set(tariffSet);
+    this.selectedExtraPeriods.set(extraSet);
+    this.selectedMealsPeriods.set(mealsSet);
+    this.collectPaymentDate = new Date().toISOString().slice(0, 10);
+    this.collectPaymentMethod = 'BONIFICO';
+    this.collectReceiptReference = '';
+    this.collectNotes = '';
+    this.showCollectModal.set(true);
+  }
+
+  closeCollectModal(): void {
+    this.showCollectModal.set(false);
+    if (!this.showAssignModal() && !this.showSettleModal()) {
+      this.selectedStudent.set(null);
+    }
+  }
+
+  isTariffSelected(tariffId: string): boolean {
+    return this.selectedTariffIds().has(tariffId);
+  }
+
+  toggleTariffSelection(tariffId: string): void {
+    this.selectedTariffIds.update(set => {
+      const next = new Set(set);
+      if (next.has(tariffId)) next.delete(tariffId);
+      else next.add(tariffId);
+      return next;
+    });
+  }
+
+  isExtraPeriodSelected(year: number, month: number): boolean {
+    return this.selectedExtraPeriods().has(this.periodKey(year, month));
+  }
+
+  toggleExtraPeriod(year: number, month: number): void {
+    const key = this.periodKey(year, month);
+    this.selectedExtraPeriods.update(set => {
+      const next = new Set(set);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  isMealsPeriodSelected(year: number, month: number): boolean {
+    return this.selectedMealsPeriods().has(this.periodKey(year, month));
+  }
+
+  toggleMealsPeriod(year: number, month: number): void {
+    const key = this.periodKey(year, month);
+    this.selectedMealsPeriods.update(set => {
+      const next = new Set(set);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  hasSelectedCollectItems(): boolean {
+    return this.selectedTariffIds().size > 0
+      || this.selectedExtraPeriods().size > 0
+      || this.selectedMealsPeriods().size > 0;
+  }
+
+  getCollectionSelectedTotal(): number {
+    const stu = this.selectedStudent();
+    if (!stu) return 0;
+    let total = 0;
+
+    for (const pkg of [...this.getUnpaidCurrentPackages(stu), ...(stu.arrears?.unpaid_packages || [])]) {
+      const tid = pkg.tariff_id || pkg.id;
+      if (this.isTariffSelected(tid)) total += Number(pkg.amount_paid || 0);
+    }
+    for (const per of stu.arrears?.periods || []) {
+      if (per.extra_residual > 0 && this.isExtraPeriodSelected(per.year, per.month)) {
+        total += Number(per.extra_residual || 0);
+      }
+      if (per.meals_residual > 0 && this.isMealsPeriodSelected(per.year, per.month)) {
+        total += Number(per.meals_residual || 0);
+      }
+    }
+    if (!stu.extra_paid && stu.extra_days_total > 0 && this.isExtraPeriodSelected(Number(this.selectedYear), Number(this.selectedMonth))) {
+      total += Number(stu.extra_days_total || 0);
+    }
+    if (!stu.meals_paid && stu.meals_total > 0 && this.isMealsPeriodSelected(Number(this.selectedYear), Number(this.selectedMonth))) {
+      total += Number(stu.meals_total || 0);
+    }
+    return Number(total.toFixed(2));
+  }
+
+  private parsePeriodSet(set: Set<string>): CollectPaymentPeriod[] {
+    return Array.from(set).map(key => {
+      const [y, m] = key.split('-').map(Number);
+      return { year: y, month: m };
+    });
+  }
+
+  submitCollectPayment(): void {
+    const stu = this.selectedStudent();
+    if (!stu || !this.collectPaymentDate || !this.collectPaymentMethod || !this.hasSelectedCollectItems()) return;
+
+    this.isSubmitting.set(true);
+    this.api.collectPayment({
+      student_id: stu.student_id,
+      payment_date: this.collectPaymentDate,
+      payment_method: this.collectPaymentMethod,
+      receipt_reference: this.collectReceiptReference.trim() || null,
+      notes: this.collectNotes.trim() || undefined,
+      tariff_ids: Array.from(this.selectedTariffIds()),
+      extra_periods: this.parsePeriodSet(this.selectedExtraPeriods()),
+      meals_periods: this.parsePeriodSet(this.selectedMealsPeriods())
+    }).subscribe({
+      next: () => {
+        this.isSubmitting.set(false);
+        this.closeCollectModal();
+        this.showAlert('Incasso registrato con successo', 'success');
+        this.loadBilling();
+      },
+      error: (err) => {
+        this.isSubmitting.set(false);
+        this.showAlert(err.error?.error || 'Errore durante la registrazione dell\'incasso', 'error');
+      }
+    });
+  }
+
+  stornoMovement(paymentId: string): void {
+    if (!confirm('Stornare questo movimento di incasso?')) return;
+    this.api.deletePaymentMovement(paymentId).subscribe({
+      next: () => {
+        this.closeCollectModal();
+        this.showAlert('Movimento stornato con successo', 'success');
+        this.loadBilling();
+      },
+      error: (err) => {
+        this.showAlert(err.error?.error || 'Errore durante lo storno del movimento', 'error');
       }
     });
   }

@@ -1,5 +1,26 @@
 const attendanceRepository = require('../repositories/attendanceRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
+const { getUserGroups } = require('../middlewares/authMiddleware');
+
+const VALID_STATUSES = new Set(['PLANNED', 'PRESENT', 'ABSENT']);
+
+const isTeacherOnlyUser = (user) => {
+  const userGroups = getUserGroups(user);
+  return userGroups.length > 0 && !userGroups.includes('ADMIN') && !userGroups.includes('OFFICE') && userGroups.includes('TEACHER');
+};
+
+const stripEuroFields = (record) => {
+  const copy = { ...record };
+  delete copy.amount_paid;
+  delete copy.price;
+  delete copy.extra_days_total;
+  delete copy.meals_total;
+  delete copy.total_due;
+  if (copy.package_alert_state === 'NO_PACKAGE') {
+    copy.package_alert_state = 'OK';
+  }
+  return copy;
+};
 
 exports.getExpected = async (req, res, next) => {
   const { date } = req.query;
@@ -9,14 +30,24 @@ exports.getExpected = async (req, res, next) => {
   }
 
   try {
+    const isTeacherOnly = isTeacherOnlyUser(req.user);
+
+    if (isTeacherOnly) {
+      const hasShift = await attendanceRepository.hasTeacherShiftOnDate(req.user?.id, date);
+      if (!hasShift) {
+        return sendSuccess(res, 200, { has_shift: false, records: [] });
+      }
+      const expectedStudents = await attendanceRepository.getExpectedStudents(date);
+      const teacherRecords = expectedStudents.map(stripEuroFields);
+      return sendSuccess(res, 200, { has_shift: true, records: teacherRecords });
+    }
+
     const expectedStudents = await attendanceRepository.getExpectedStudents(date);
-    return sendSuccess(res, 200, expectedStudents);
+    return sendSuccess(res, 200, { has_shift: true, records: expectedStudents });
   } catch (error) {
     next(error);
   }
 };
-
-const { getUserGroups } = require('../middlewares/authMiddleware');
 
 exports.bulkUpsert = async (req, res, next) => {
   const attendances = req.body;
@@ -25,16 +56,44 @@ exports.bulkUpsert = async (req, res, next) => {
     return sendError(res, 400, "Il body deve essere un array non vuoto di presenze.");
   }
 
+  for (const item of attendances) {
+    if (item.status !== undefined && !VALID_STATUSES.has(item.status)) {
+      return sendError(res, 400, `Stato presenza non valido: '${item.status}'. Valori ammessi: PLANNED, PRESENT, ABSENT.`);
+    }
+  }
+
   try {
-    const userGroups = getUserGroups(req.user);
-    const isTeacherOnly = userGroups.length > 0 && !userGroups.includes('ADMIN') && !userGroups.includes('OFFICE') && userGroups.includes('TEACHER');
+    const isTeacherOnly = isTeacherOnlyUser(req.user);
 
-    let processedAttendances = attendances;
+    let processedAttendances = attendances.map(item => {
+      const status = VALID_STATUSES.has(item.status)
+        ? item.status
+        : (item.is_present ? 'PRESENT' : 'PLANNED');
+      const isPresent = status === 'PRESENT';
+      const canteenUsed = isPresent ? !!item.canteen_used : false;
+      return {
+        ...item,
+        status,
+        is_present: isPresent,
+        canteen_used: canteenUsed
+      };
+    });
 
-    // Se l'utente è solo TEACHER, non può modificare mensa o aggiungere studenti non autorizzati
+    // Se l'utente è solo TEACHER: richiede turno assegnato su tutte le date e può aggiornare solo studenti già registrati
     if (isTeacherOnly) {
-      const dates = [...new Set(attendances.map(a => a.date).filter(Boolean))];
-      let existingMap = new Map();
+      const dates = [...new Set(processedAttendances.map(a => a.date).filter(Boolean))];
+      if (dates.length === 0) {
+        return sendError(res, 403, 'Non hai un turno assegnato per questa data.');
+      }
+
+      for (const d of dates) {
+        const hasShift = await attendanceRepository.hasTeacherShiftOnDate(req.user?.id, d);
+        if (!hasShift) {
+          return sendError(res, 403, 'Non hai un turno assegnato per questa data.');
+        }
+      }
+
+      const existingMap = new Map();
       for (const d of dates) {
         const existingRecords = await attendanceRepository.getExpectedStudents(d);
         for (const rec of existingRecords) {
@@ -42,18 +101,10 @@ exports.bulkUpsert = async (req, res, next) => {
         }
       }
 
-      // Solo gli studenti già registrati dall'ufficio/admin possono essere aggiornati dal teacher
-      processedAttendances = attendances
-        .filter(item => existingMap.has(`${item.student_id}_${item.date}`))
-        .map(item => {
-          const key = `${item.student_id}_${item.date}`;
-          const existing = existingMap.get(key);
-          return {
-            ...item,
-            // Preserva mensa stabilita da OFFICE/ADMIN
-            canteen_used: existing ? !!existing.canteen_used : false
-          };
-        });
+      // Solo gli studenti già registrati dall'ufficio/admin possono essere aggiornati dal teacher (D6a: può aggiornare status e canteen_used)
+      processedAttendances = processedAttendances.filter(item =>
+        existingMap.has(`${item.student_id}_${item.date}`)
+      );
     }
 
     const result = await attendanceRepository.bulkUpsertAttendances(processedAttendances);

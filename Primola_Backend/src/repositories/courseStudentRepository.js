@@ -1,41 +1,5 @@
 const db = require('../config/database');
-
-const formatDateStr = (val) => {
-  if (val === undefined) return undefined;
-  if (val === null || val === '') return null;
-  if (typeof val === 'string') return val.slice(0, 10);
-  if (val instanceof Date) return val.toISOString().slice(0, 10);
-  return String(val).slice(0, 10);
-};
-
-const computeCardStatus = (possiedeTessera, dataScadenzaTessera) => {
-  const hasCard = Boolean(possiedeTessera);
-  const expiryStr = formatDateStr(dataScadenzaTessera);
-
-  if (!hasCard) {
-    return { card_status: 'NESSUNA_TESSERA', days_to_expiry: null };
-  }
-
-  if (!expiryStr) {
-    return { card_status: 'VALIDA', days_to_expiry: null };
-  }
-
-  const todayStr = new Date().toISOString().slice(0, 10);
-  const [ty, tm, td] = todayStr.split('-').map(Number);
-  const [ey, em, ed] = expiryStr.split('-').map(Number);
-  const todayUtc = Date.UTC(ty, tm - 1, td);
-  const expiryUtc = Date.UTC(ey, em - 1, ed);
-  const daysToExpiry = Math.round((expiryUtc - todayUtc) / 86400000);
-
-  let cardStatus = 'VALIDA';
-  if (daysToExpiry < 0) {
-    cardStatus = 'SCADUTA';
-  } else if (daysToExpiry <= 30) {
-    cardStatus = 'IN_SCADENZA';
-  }
-
-  return { card_status: cardStatus, days_to_expiry: daysToExpiry };
-};
+const { resolveArciCard, computeCardStatus, formatDateStr } = require('../utils/arciCard');
 
 const mapStudentRow = (row, extra = {}) => {
   const data_nascita = formatDateStr(row.data_nascita);
@@ -54,6 +18,8 @@ const mapStudentRow = (row, extra = {}) => {
     indirizzo_residenza: row.indirizzo_residenza || null,
     citta_residenza: row.citta_residenza || null,
     possiede_tessera,
+    numero_tessera_arci: row.numero_tessera_arci || '',
+    anno_tessera_arci: row.anno_tessera_arci || '',
     data_scadenza_tessera,
     card_status,
     days_to_expiry,
@@ -67,7 +33,8 @@ class CourseStudentRepository {
   async findAll({ search = '', card_status = '' } = {}) {
     const studentsRes = await db.query(
       `SELECT id, nome, cognome, email, telefono, data_nascita, luogo_nascita,
-              indirizzo_residenza, citta_residenza, possiede_tessera, data_scadenza_tessera,
+              indirizzo_residenza, citta_residenza, possiede_tessera,
+              numero_tessera_arci, anno_tessera_arci, data_scadenza_tessera,
               created_at, updated_at
        FROM course_students
        ORDER BY cognome ASC, nome ASC`
@@ -149,7 +116,8 @@ class CourseStudentRepository {
   async findById(id) {
     const res = await db.query(
       `SELECT id, nome, cognome, email, telefono, data_nascita, luogo_nascita,
-              indirizzo_residenza, citta_residenza, possiede_tessera, data_scadenza_tessera,
+              indirizzo_residenza, citta_residenza, possiede_tessera,
+              numero_tessera_arci, anno_tessera_arci, data_scadenza_tessera,
               created_at, updated_at
        FROM course_students
        WHERE id = $1`,
@@ -160,17 +128,21 @@ class CourseStudentRepository {
   }
 
   async create(data) {
-    const possiedeTessera = Boolean(data.possiede_tessera);
-    const dataScadenza = possiedeTessera ? formatDateStr(data.data_scadenza_tessera) || null : null;
+    const arci = resolveArciCard({
+      possiede_tessera: data.possiede_tessera,
+      anno_tessera_arci: data.anno_tessera_arci
+    });
 
     const res = await db.query(
       `INSERT INTO course_students (
          nome, cognome, email, telefono, data_nascita, luogo_nascita,
-         indirizzo_residenza, citta_residenza, possiede_tessera, data_scadenza_tessera
+         indirizzo_residenza, citta_residenza, possiede_tessera,
+         numero_tessera_arci, anno_tessera_arci, data_scadenza_tessera
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING id, nome, cognome, email, telefono, data_nascita, luogo_nascita,
-                 indirizzo_residenza, citta_residenza, possiede_tessera, data_scadenza_tessera,
+                 indirizzo_residenza, citta_residenza, possiede_tessera,
+                 numero_tessera_arci, anno_tessera_arci, data_scadenza_tessera,
                  created_at, updated_at`,
       [
         data.nome.trim(),
@@ -181,8 +153,10 @@ class CourseStudentRepository {
         data.luogo_nascita ? String(data.luogo_nascita).trim() : null,
         data.indirizzo_residenza ? String(data.indirizzo_residenza).trim() : null,
         data.citta_residenza ? String(data.citta_residenza).trim() : null,
-        possiedeTessera,
-        dataScadenza
+        arci.possiede_tessera,
+        arci.possiede_tessera ? (data.numero_tessera_arci ? String(data.numero_tessera_arci).trim() : '') : '',
+        arci.anno_tessera_arci,
+        arci.data_scadenza_tessera
       ]
     );
 
@@ -237,12 +211,29 @@ class CourseStudentRepository {
       updates.push(`possiede_tessera = $${idx++}`);
       params.push(nextPossiedeTessera);
     }
-    if (data.data_scadenza_tessera !== undefined || (data.possiede_tessera !== undefined && !nextPossiedeTessera)) {
-      const nextExpiry = nextPossiedeTessera
-        ? formatDateStr(data.data_scadenza_tessera !== undefined ? data.data_scadenza_tessera : existing.data_scadenza_tessera) || null
-        : null;
+    if (data.numero_tessera_arci !== undefined) {
+      updates.push(`numero_tessera_arci = $${idx++}`);
+      params.push(nextPossiedeTessera ? String(data.numero_tessera_arci || '').trim() : '');
+    } else if (data.possiede_tessera !== undefined && !nextPossiedeTessera) {
+      updates.push(`numero_tessera_arci = $${idx++}`);
+      params.push('');
+    }
+
+    if (
+      data.possiede_tessera !== undefined ||
+      data.anno_tessera_arci !== undefined ||
+      data.data_scadenza_tessera !== undefined
+    ) {
+      const nextAnno =
+        data.anno_tessera_arci !== undefined ? data.anno_tessera_arci : existing.anno_tessera_arci;
+      const arci = resolveArciCard({
+        possiede_tessera: nextPossiedeTessera,
+        anno_tessera_arci: nextAnno
+      });
+      updates.push(`anno_tessera_arci = $${idx++}`);
+      params.push(arci.anno_tessera_arci);
       updates.push(`data_scadenza_tessera = $${idx++}`);
-      params.push(nextExpiry);
+      params.push(arci.data_scadenza_tessera);
     }
 
     if (updates.length === 0) return existing;
@@ -253,7 +244,8 @@ class CourseStudentRepository {
        SET ${updates.join(', ')}, updated_at = NOW()
        WHERE id = $${idx}
        RETURNING id, nome, cognome, email, telefono, data_nascita, luogo_nascita,
-                 indirizzo_residenza, citta_residenza, possiede_tessera, data_scadenza_tessera,
+                 indirizzo_residenza, citta_residenza, possiede_tessera,
+                 numero_tessera_arci, anno_tessera_arci, data_scadenza_tessera,
                  created_at, updated_at`,
       params
     );

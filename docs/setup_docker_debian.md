@@ -93,32 +93,54 @@ Se il backend gira direttamente sull'host Debian, può collegarsi direttamente a
 
 ---
 
-## 4. Pianificazione dei Backup Mensili (Cron)
+## 4. Esporre l'Applicazione in HTTPS con Tailscale
 
-Nel progetto sono stati predisposti due script pronti all'uso nella cartella `scripts/`:
-- `scripts/backup_monthly.sh`: dump compresso gzip del DB con rimozione automatica dei file più vecchi di 365 giorni.
-- `scripts/restore_db.sh`: script interattivo per il ripristino da un file di backup.
+Nel `docker-compose.yml`, il frontend (`primola_frontend`) è esposto **solo su localhost** (`127.0.0.1:${PRIMOLA_WEB_PORT:-8082}:80`) e il backend monta il volume persistente `primola_uploads` su `/app/uploads` (`UPLOADS_DIR=/app/uploads`) per i PDF dei consensi.
 
-### Passo 4.1: Rendere gli Script Eseguibili
-Dalla cartella del progetto:
+Per esporre l'app in HTTPS sulla tailnet aziendale tramite Tailscale Serve:
+
 ```bash
-chmod +x scripts/backup_monthly.sh scripts/restore_db.sh
+chmod +x scripts/setup_tailscale_https.sh
+./scripts/setup_tailscale_https.sh
 ```
 
-### Passo 4.2: Creare la Directory di Destinazione
+Lo script verifica `tailscale status`, configura `tailscale serve --bg http://127.0.0.1:${PRIMOLA_WEB_PORT:-8082}` e stampa l'URL attivo `https://<node>.<tailnet>.ts.net`.
+
+---
+
+## 5. Pianificazione dei Backup Giornalieri, Google Drive (`rclone`) e Restore Test
+
+Nella cartella `scripts/` sono disponibili gli script operativi di produzione:
+- `scripts/backup_daily.sh`: dump compresso PostgreSQL (`pg_dump | gzip -9`), archivio del volume `primola_uploads` (`tar czf`), retention locale (**30 giornalieri + 12 mensili**) e sync opzionale su Google Drive tramite `rclone`.
+- `scripts/verify_restore.sh`: test **non-distruttivo** di ripristino su database temporaneo `primola_restore_test` (verifica conteggi di `users`, `students`, `attendances`, `afterschool_payments`, `projects` e rimozione automatica del DB temporaneo).
+- `scripts/backup_monthly.sh` / `scripts/restore_db.sh`: utility legacy per backup/restore manuale.
+
+### Passo 5.1: Rendere gli Script Eseguibili
+Dalla cartella del progetto:
+```bash
+chmod +x scripts/setup_tailscale_https.sh scripts/backup_daily.sh scripts/verify_restore.sh scripts/cleanup_demo_data.sh
+```
+
+### Passo 5.2: Creare la Directory di Destinazione
 ```bash
 sudo mkdir -p /var/backups/primola
 sudo chown $USER:$USER /var/backups/primola
 ```
 
-### Passo 4.3: Test Manuale del Backup
-Esegui subito una prova per verificare che tutto funzioni:
-```bash
-./scripts/backup_monthly.sh
-```
-Dovresti vedere generato il file compresso in `/var/backups/primola/primola_AAAAMMGG_HHMMSS.sql.gz`.
+### Passo 5.3: Configurare `rclone` per Google Drive (Consigliato)
+1. Installa `rclone` (`sudo apt-get install -y rclone`) e configura un remote chiamato ad esempio `gdrive` con `rclone config`.
+2. Imposta la variabile `RCLONE_REMOTE` (es. `RCLONE_REMOTE="gdrive:primola-backups"`). Se `RCLONE_REMOTE` non è impostata, `backup_daily.sh` esegue solo il backup locale.
 
-### Passo 4.4: Schedulare l'Esecuzione Mensile con Crontab
+### Passo 5.4: Test Manuale del Backup e Verifica Restore
+```bash
+# 1. Esegui un backup completo (DB + uploads)
+RCLONE_REMOTE="gdrive:primola-backups" ./scripts/backup_daily.sh
+
+# 2. Verifica in modo non-distruttivo che il dump sia ripristinabile
+./scripts/verify_restore.sh
+```
+
+### Passo 5.5: Schedulare il Backup Giornaliero con Crontab
 Apri l'editor cron per il tuo utente:
 ```bash
 crontab -e
@@ -126,14 +148,31 @@ crontab -e
 
 Aggiungi la riga seguente in fondo al file:
 ```cron
-# Backup mensile Primola: il 1° giorno di ogni mese alle ore 03:00 del mattino
-0 3 1 * * /bin/bash /percorso/assoluto/del/progetto/primola/scripts/backup_monthly.sh >> /var/log/primola_backup.log 2>&1
+# Backup giornaliero Primola alle ore 03:00 (con sync Google Drive via rclone)
+0 3 * * * RCLONE_REMOTE="gdrive:primola-backups" /bin/bash /percorso/assoluto/del/progetto/primola/scripts/backup_daily.sh >> /var/log/primola_backup.log 2>&1
 ```
 *(Sostituisci `/percorso/assoluto/del/progetto/primola` con il percorso reale sulla macchina, ad esempio `/opt/primola` o `/home/debian/primola`)*.
 
 ---
 
-## 5. Procedura di Ripristino (Disaster Recovery)
+## 6. Checklist Go-Live: Pulizia Dati Demo (`cleanup_demo_data.sh`)
+
+Prima del Go-Live, rimuovi i dati dimostrativi (`admin@primola.it`, `staff@primola.it`, studente `Rossi Mario`, corso `bracciali macrame`) seguendo questa sequenza:
+
+1. **Crea prima almeno un utente `ADMIN` reale** (diverso da `admin@primola.it`) dall'interfaccia web. Lo script verifica questo requisito e si blocca se non esiste alcun altro `ADMIN`.
+2. **Esegui l'anteprima (`--dry-run`, comportamento predefinito):**
+   ```bash
+   ./scripts/cleanup_demo_data.sh
+   ```
+3. **Esegui la pulizia effettiva (`--execute`):**
+   ```bash
+   ./scripts/cleanup_demo_data.sh --execute
+   ```
+   Lo script esegue automaticamente un backup preventivo con `backup_daily.sh` (interrompendosi se il backup fallisce) e poi elimina i soli record demo in una singola transazione SQL.
+
+---
+
+## 7. Procedura di Ripristino (Disaster Recovery)
 
 In caso di necessità di ripristinare il database a uno stato precedente:
 
@@ -146,7 +185,7 @@ Lo script chiederà conferma esplicita prima di sovrascrivere i dati nel contain
 
 ---
 
-## 6. Comandi Utili per la Gestione Quotidiana
+## 8. Comandi Utili per la Gestione Quotidiana
 
 ```bash
 # Fermare il DB senza perdere dati

@@ -9,6 +9,11 @@ import {
   CourseStudentSummary,
   Project
 } from '../../core/models';
+import {
+  getArciExpiryDate,
+  getCurrentArciSocialYear,
+  getSelectableArciYears
+} from '../../core/utils/arci-card.util';
 
 interface StudentFormModel {
   nome: string;
@@ -20,7 +25,8 @@ interface StudentFormModel {
   indirizzo_residenza: string;
   citta_residenza: string;
   possiede_tessera: boolean;
-  data_scadenza_tessera: string;
+  numero_tessera_arci: string;
+  anno_tessera_arci: string;
 }
 
 @Component({
@@ -534,14 +540,40 @@ interface StudentFormModel {
               </div>
 
               @if (form.possiede_tessera) {
-                <div>
-                  <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Data Scadenza Tessera</label>
-                  <input
-                    type="date"
-                    name="data_scadenza_tessera"
-                    [(ngModel)]="form.data_scadenza_tessera"
-                    class="w-full sm:w-64 px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
-                  />
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Anno Sociale ARCI</label>
+                    <select
+                      name="anno_tessera_arci"
+                      [(ngModel)]="form.anno_tessera_arci"
+                      class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    >
+                      @for (yearLabel of arciSocialYears; track yearLabel) {
+                        <option [value]="yearLabel">{{ yearLabel }}</option>
+                      }
+                    </select>
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Scadenza Fissa ARCI</label>
+                    <input
+                      type="text"
+                      readonly
+                      [value]="getArciExpiryDisplay()"
+                      class="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-mono text-slate-700 cursor-not-allowed"
+                    />
+                  </div>
+
+                  <div>
+                    <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Numero Tessera ARCI</label>
+                    <input
+                      type="text"
+                      name="numero_tessera_arci"
+                      [(ngModel)]="form.numero_tessera_arci"
+                      placeholder="Opzionale"
+                      class="w-full px-3.5 py-2.5 bg-white border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
               }
             </div>
@@ -776,6 +808,7 @@ export class CourseStudentsComponent implements OnInit {
   editingStudentId = signal<string | null>(null);
   isSaving = signal(false);
   modalError = signal<string | null>(null);
+  readonly arciSocialYears = getSelectableArciYears();
 
   form: StudentFormModel = this.createEmptyForm();
 
@@ -869,6 +902,7 @@ export class CourseStudentsComponent implements OnInit {
 
   openEditModal(student: CourseStudent): void {
     this.editingStudentId.set(student.id);
+    const derivedSocialYear = this.resolveSocialYearFromStudent(student);
     this.form = {
       nome: student.nome || '',
       cognome: student.cognome || '',
@@ -879,7 +913,8 @@ export class CourseStudentsComponent implements OnInit {
       indirizzo_residenza: student.indirizzo_residenza || '',
       citta_residenza: student.citta_residenza || '',
       possiede_tessera: !!student.possiede_tessera,
-      data_scadenza_tessera: student.data_scadenza_tessera ? String(student.data_scadenza_tessera).slice(0, 10) : ''
+      numero_tessera_arci: student.numero_tessera_arci || '',
+      anno_tessera_arci: derivedSocialYear
     };
     this.modalError.set(null);
     this.showStudentModal.set(true);
@@ -892,9 +927,21 @@ export class CourseStudentsComponent implements OnInit {
   }
 
   onTesseraToggle(checked: boolean): void {
-    if (!checked) {
-      this.form.data_scadenza_tessera = '';
+    if (checked) {
+      if (!this.form.anno_tessera_arci) {
+        this.form.anno_tessera_arci = getCurrentArciSocialYear();
+      }
+    } else {
+      this.form.numero_tessera_arci = '';
+      this.form.anno_tessera_arci = '';
     }
+  }
+
+  getArciExpiryDisplay(): string {
+    const socialYear = this.form.anno_tessera_arci || getCurrentArciSocialYear();
+    const iso = getArciExpiryDate(socialYear);
+    const [year, month, day] = iso.split('-');
+    return `${day}/${month}/${year}`;
   }
 
   saveStudent(): void {
@@ -906,6 +953,10 @@ export class CourseStudentsComponent implements OnInit {
     this.isSaving.set(true);
     this.modalError.set(null);
 
+    const resolvedSocialYear = this.form.possiede_tessera
+      ? (this.form.anno_tessera_arci || getCurrentArciSocialYear())
+      : null;
+
     const payload: Partial<CourseStudent> = {
       nome: this.form.nome.trim(),
       cognome: this.form.cognome.trim(),
@@ -916,9 +967,11 @@ export class CourseStudentsComponent implements OnInit {
       indirizzo_residenza: this.form.indirizzo_residenza.trim() || null,
       citta_residenza: this.form.citta_residenza.trim() || null,
       possiede_tessera: !!this.form.possiede_tessera,
-      data_scadenza_tessera: this.form.possiede_tessera && this.form.data_scadenza_tessera
-        ? this.form.data_scadenza_tessera
-        : null
+      numero_tessera_arci: this.form.possiede_tessera
+        ? (this.form.numero_tessera_arci.trim() || null)
+        : null,
+      anno_tessera_arci: resolvedSocialYear,
+      data_scadenza_tessera: resolvedSocialYear ? getArciExpiryDate(resolvedSocialYear) : null
     };
 
     const editingId = this.editingStudentId();
@@ -1109,6 +1162,20 @@ export class CourseStudentsComponent implements OnInit {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
 
+  private resolveSocialYearFromStudent(student: CourseStudent): string {
+    if (!student.possiede_tessera) return '';
+    if (student.anno_tessera_arci && /^\d{4}\/\d{4}$/.test(student.anno_tessera_arci)) {
+      return student.anno_tessera_arci;
+    }
+    if (student.data_scadenza_tessera) {
+      const endYear = Number(String(student.data_scadenza_tessera).slice(0, 4));
+      if (!isNaN(endYear) && endYear > 2000) {
+        return `${endYear - 1}/${endYear}`;
+      }
+    }
+    return getCurrentArciSocialYear();
+  }
+
   private createEmptyForm(): StudentFormModel {
     return {
       nome: '',
@@ -1120,7 +1187,8 @@ export class CourseStudentsComponent implements OnInit {
       indirizzo_residenza: '',
       citta_residenza: '',
       possiede_tessera: false,
-      data_scadenza_tessera: ''
+      numero_tessera_arci: '',
+      anno_tessera_arci: ''
     };
   }
 

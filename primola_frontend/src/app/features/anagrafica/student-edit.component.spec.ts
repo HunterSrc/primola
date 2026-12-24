@@ -45,7 +45,41 @@ describe('StudentEditComponent', () => {
   beforeEach(() => {
     mockApi = {
       getStudentById: vi.fn().mockReturnValue(of(mockStudent)),
-      updateStudent: vi.fn().mockReturnValue(of(mockStudent))
+      updateStudent: vi.fn().mockReturnValue(of(mockStudent)),
+      getStudentDelegates: vi.fn().mockReturnValue(of([])),
+      createStudentDelegate: vi.fn().mockReturnValue(of({
+        id: 'del-1',
+        student_id: 's-123',
+        nome: 'Nonno',
+        cognome: 'Luigi',
+        relazione: 'Nonno',
+        telefono: '3409988776',
+        documento_tipo: 'CI',
+        documento_numero: 'CA12345BB'
+      })),
+      deleteStudentDelegate: vi.fn().mockReturnValue(of(true)),
+      getStudentConsents: vi.fn().mockReturnValue(of([
+        { student_id: 's-123', consent_type: 'PHOTO_VIDEO', is_signed: false, signed_date: null, file_path: null, file_original_name: null },
+        { student_id: 's-123', consent_type: 'EXITS_TRANSPORT', is_signed: false, signed_date: null, file_path: null, file_original_name: null },
+        { student_id: 's-123', consent_type: 'PRIVACY', is_signed: true, signed_date: '2026-09-15', file_path: 'privacy.pdf', file_original_name: 'privacy_firmata.pdf' }
+      ])),
+      upsertStudentConsent: vi.fn().mockReturnValue(of({
+        student_id: 's-123',
+        consent_type: 'PHOTO_VIDEO',
+        is_signed: true,
+        signed_date: '2026-10-01',
+        file_path: 'foto.pdf',
+        file_original_name: 'foto.pdf'
+      })),
+      downloadStudentConsentFile: vi.fn().mockReturnValue(of(new Blob(['%PDF-1.4'], { type: 'application/pdf' }))),
+      deleteStudentConsentFile: vi.fn().mockReturnValue(of({
+        student_id: 's-123',
+        consent_type: 'PRIVACY',
+        is_signed: true,
+        signed_date: '2026-09-15',
+        file_path: null,
+        file_original_name: null
+      }))
     };
 
     mockRouter = {
@@ -255,5 +289,109 @@ describe('StudentEditComponent', () => {
       vaccinations_notes: 'Aggiornate',
       tutors: [expect.objectContaining({ email: 'nuova.email@esempio.it' })]
     }));
+  });
+
+  it('should reject placeholder tutor or phone under 6 digits on main form save', () => {
+    component.ngOnInit();
+    component.tutors.at(0).patchValue({
+      first_name: 'N/D',
+      last_name: 'Manzoni',
+      phone: '123'
+    });
+
+    expect(component.editForm.invalid).toBe(true);
+    component.onSubmit();
+    expect(mockApi.updateStudent).not.toHaveBeenCalled();
+    expect(component.tutorValidationError()).toBeTruthy();
+  });
+
+  it('should lock ARCI expiry date to 30/09 computed from anno_tessera_arci', () => {
+    component.ngOnInit();
+    component.editForm.patchValue({
+      possiede_tessera: true,
+      numero_tessera_arci: '123456',
+      anno_tessera_arci: '2027/2028'
+    });
+
+    expect(component.editForm.get('data_scadenza_tessera')?.value).toBe('2028-09-30');
+    expect(component.formattedArciExpiry()).toBe('30/09/2028');
+  });
+
+  it('should populate and save emergency contact fields', () => {
+    mockApi.getStudentById.mockReturnValue(of({
+      ...mockStudent,
+      emergency_contact_name: 'Maria Bianchi',
+      emergency_contact_phone: '3339876543',
+      emergency_contact_relation: 'Nonna'
+    }));
+    component.ngOnInit();
+
+    expect(component.editForm.value.emergency_contact_name).toBe('Maria Bianchi');
+    expect(component.editForm.value.emergency_contact_phone).toBe('3339876543');
+    expect(component.editForm.value.emergency_contact_relation).toBe('Nonna');
+
+    component.onSubmit();
+    expect(mockApi.updateStudent).toHaveBeenCalledWith('s-123', expect.objectContaining({
+      emergency_contact_name: 'Maria Bianchi',
+      emergency_contact_phone: '3339876543',
+      emergency_contact_relation: 'Nonna'
+    }));
+  });
+
+  it('should add and remove pickup delegates independently of main student save', () => {
+    component.ngOnInit();
+    expect(mockApi.getStudentDelegates).toHaveBeenCalledWith('s-123');
+
+    component.delegateForm.patchValue({
+      nome: 'Nonno',
+      cognome: 'Luigi',
+      relazione: 'Nonno',
+      telefono: '3409988776',
+      documento_tipo: 'CI',
+      documento_numero: 'CA12345BB'
+    });
+
+    component.addDelegate();
+    expect(mockApi.createStudentDelegate).toHaveBeenCalledWith('s-123', expect.objectContaining({
+      nome: 'Nonno',
+      cognome: 'Luigi',
+      documento_numero: 'CA12345BB'
+    }));
+    expect(mockApi.updateStudent).not.toHaveBeenCalled();
+    expect(component.delegates().length).toBe(1);
+
+    component.removeDelegate('del-1');
+    expect(mockApi.deleteStudentDelegate).toHaveBeenCalledWith('s-123', 'del-1');
+    expect(component.delegates().length).toBe(0);
+  });
+
+  it('should save, download via Blob URL, and delete PDF consents independently of main student save', () => {
+    const createObjectUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:http://localhost/pdf-1');
+    const revokeObjectUrlSpy = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    component.ngOnInit();
+    expect(mockApi.getStudentConsents).toHaveBeenCalledWith('s-123');
+    expect(component.consents().length).toBe(3);
+
+    const pdfFile = new File(['%PDF-1.4'], 'foto.pdf', { type: 'application/pdf' });
+    component.onConsentFileSelected('PHOTO_VIDEO', pdfFile);
+    component.updateConsentDraft('PHOTO_VIDEO', { is_signed: true, signed_date: '2026-10-01' });
+    component.saveConsent('PHOTO_VIDEO');
+
+    expect(mockApi.upsertStudentConsent).toHaveBeenCalledWith('s-123', 'PHOTO_VIDEO', expect.any(FormData));
+    expect(mockApi.updateStudent).not.toHaveBeenCalled();
+
+    component.downloadConsentPdf('PRIVACY');
+    expect(mockApi.downloadStudentConsentFile).toHaveBeenCalledWith('s-123', 'PRIVACY');
+    expect(createObjectUrlSpy).toHaveBeenCalled();
+    expect(openSpy).toHaveBeenCalledWith('blob:http://localhost/pdf-1', '_blank');
+
+    component.deleteConsentPdf('PRIVACY');
+    expect(mockApi.deleteStudentConsentFile).toHaveBeenCalledWith('s-123', 'PRIVACY');
+
+    createObjectUrlSpy.mockRestore();
+    revokeObjectUrlSpy.mockRestore();
+    openSpy.mockRestore();
   });
 });

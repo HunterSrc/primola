@@ -28,6 +28,44 @@ export interface Student {
   main_tutor_phone?: string;
   main_tutor_email?: string;
   tutors?: Tutor[];
+  possiede_tessera?: boolean;
+  numero_tessera_arci?: string | null;
+  anno_tessera_arci?: string | null;
+  data_scadenza_tessera?: string | null;
+  card_status?: 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'NONE';
+  days_to_expiry?: number | null;
+  is_anagrafica_incompleta?: boolean;
+  emergency_contact_name?: string;
+  emergency_contact_phone?: string;
+  emergency_contact_relation?: string;
+}
+
+export interface StudentDelegate {
+  id: string;
+  student_id: string;
+  nome: string;
+  cognome: string;
+  relazione?: string;
+  telefono?: string;
+  documento_tipo?: string;
+  documento_numero: string;
+  note?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type ConsentType = 'PHOTO_VIDEO' | 'EXITS_TRANSPORT' | 'PRIVACY';
+
+export interface StudentConsent {
+  id?: string;
+  student_id: string;
+  consent_type: ConsentType;
+  is_signed: boolean;
+  signed_date?: string | null;
+  file_path?: string | null;
+  file_original_name?: string | null;
+  notes?: string;
+  updated_at?: string;
 }
 
 export interface Tutor {
@@ -41,15 +79,45 @@ export interface Tutor {
   relationship?: string;
 }
 
+export interface PickupDelegateSummary {
+  id: string;
+  nome: string;
+  cognome: string;
+  relazione?: string;
+  telefono?: string;
+  documento_tipo?: string;
+  documento_numero: string;
+  note?: string;
+}
+
+export interface EmergencyContactSummary {
+  name?: string;
+  phone?: string;
+  relation?: string;
+}
+
 export interface AttendanceRecord {
   student_id: number | string;
   first_name: string;
   last_name: string;
   school?: string;
+  main_tutor_name?: string;
   main_tutor_phone?: string;
+  status?: 'PLANNED' | 'PRESENT' | 'ABSENT';
   is_present: boolean;
   has_meal: boolean;
   notes?: string;
+  allergeni_note?: string;
+  emergency_contact?: EmergencyContactSummary;
+  pickup_delegates?: PickupDelegateSummary[];
+  days_present_month?: number;
+  covered_days_month?: number;
+  package_alert_state?: 'OK' | 'OVER_PACKAGE' | 'NO_PACKAGE';
+}
+
+export interface ExpectedAttendancesResponse {
+  has_shift: boolean;
+  records: AttendanceRecord[];
 }
 
 export interface AttendanceStats {
@@ -229,6 +297,9 @@ export interface Project {
   actual_enrolled?: number | null;
   start_date?: string | null;
   end_date?: string | null;
+  is_manually_closed?: boolean;
+  closed_at?: string | null;
+  is_concluded?: boolean;
   description?: string | null;
   location?: string | null;
   teachers_count?: number;
@@ -325,6 +396,7 @@ export interface AfterschoolStudentScheduleItem {
   first_name: string;
   last_name: string;
   school?: string;
+  status?: 'PLANNED' | 'PRESENT' | 'ABSENT';
   is_present?: boolean;
   has_meal: boolean;
   canteen_used?: boolean;
@@ -348,7 +420,12 @@ export interface AfterschoolWeekDay {
   students: AfterschoolStudentScheduleItem[];
   total_teacher_hours: number;
   expected_students_count: number;
+  present_count?: number;
+  absent_count?: number;
+  unconfirmed_count?: number;
   meals_count: number;
+  missing_teacher_warning?: boolean;
+  has_shift?: boolean;
 }
 
 export interface AfterschoolWeekSchedule {
@@ -434,6 +511,7 @@ export interface FinancialMonthlyReport {
     };
     teachers: FinancialCourseTeacher[];
   };
+  courses_balance?: CourseBalanceReportItem[];
   summary: {
     total_expected_revenues: number;
     total_actual_revenues: number;
@@ -516,6 +594,8 @@ export interface OperationalFinishedCourseTeacher {
   hourly_rate: number;
   assigned_hours: number;
   total_cost: number;
+  agreed_compensation?: number;
+  paid_compensation?: number;
 }
 
 export interface OperationalFinishedCourse {
@@ -525,8 +605,12 @@ export interface OperationalFinishedCourse {
   location?: string;
   start_date?: string | null;
   end_date?: string | null;
+  is_concluded?: boolean;
+  effective_end_date?: string | null;
   total_hours: number;
   total_cost: number;
+  agreed_compensation?: number;
+  paid_compensation?: number;
   teachers: OperationalFinishedCourseTeacher[];
 }
 
@@ -553,6 +637,8 @@ export interface OperationalMonthlyReport {
       total_courses: number;
       total_hours: number;
       total_cost: number;
+      agreed_compensation?: number;
+      paid_compensation?: number;
     };
     courses: OperationalFinishedCourse[];
   };
@@ -677,6 +763,8 @@ export interface CourseStudent {
   indirizzo_residenza?: string | null;
   citta_residenza?: string | null;
   possiede_tessera: boolean;
+  numero_tessera_arci?: string | null;
+  anno_tessera_arci?: string | null;
   data_scadenza_tessera?: string | null;
   card_status?: CardStatus;
   days_to_expiry?: number | null;
@@ -717,6 +805,104 @@ export interface CreateCourseEnrollmentResponse {
   over_capacity: boolean;
   actual_enrolled: number;
   max_enrolled: number;
+}
+
+export type CourseExpenseCategory = 'MATERIALI' | 'ALTRO';
+export type PaymentMethod = 'CONTANTI' | 'POS' | 'BONIFICO';
+
+export interface CourseExpense {
+  id: string;
+  project_id: string;
+  expense_date: string;
+  category: CourseExpenseCategory;
+  amount: number;
+  description?: string;
+  receipt_reference?: string | null;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CourseTeacherPayment {
+  id: string;
+  project_id: string;
+  user_id: string;
+  first_name?: string;
+  last_name?: string;
+  payment_date: string;
+  amount: number;
+  payment_method: PaymentMethod;
+  receipt_reference?: string | null;
+  notes?: string;
+  created_by?: string | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface CourseBalance {
+  project: Project;
+  expected_revenues?: number;
+  paid_revenues?: number;
+  pending_revenues?: number;
+  expenses_total: number;
+  teacher_payments_total: number;
+  total_expenses: number;
+  agreed_teacher_cost: number;
+  final_balance?: number;
+  expenses: CourseExpense[];
+  teacher_payments: CourseTeacherPayment[];
+}
+
+export interface CourseBalanceReportItem {
+  id: string;
+  project_id: string;
+  title: string;
+  type?: string;
+  start_date?: string | null;
+  end_date?: string | null;
+  is_manually_closed: boolean;
+  closed_at?: string | null;
+  is_concluded: boolean;
+  effective_end_date?: string | null;
+  expected_revenues: number;
+  paid_revenues: number;
+  pending_revenues: number;
+  expenses_total: number;
+  teacher_payments_total: number;
+  total_expenses: number;
+  agreed_teacher_cost: number;
+  final_balance: number;
+}
+
+export interface CoursesBalanceReport {
+  status: 'ALL' | 'ACTIVE' | 'CONCLUDED';
+  summary: {
+    total_courses: number;
+    total_paid_revenues: number;
+    total_pending_revenues: number;
+    total_expenses: number;
+    total_final_balance: number;
+  };
+  courses: CourseBalanceReportItem[];
+}
+
+export interface PackageWarning {
+  student_id: string | number;
+  first_name: string;
+  last_name: string;
+  year: number;
+  month: number;
+  scheduled_days: number;
+  covered_days: number;
+}
+
+export interface PopulateTypicalWeekResponse {
+  week_start: string;
+  inserted_count?: number;
+  skipped_count?: number;
+  skipped_dates?: string[];
+  package_warnings?: PackageWarning[];
+  message?: string;
 }
 
 export * from './payment.model';

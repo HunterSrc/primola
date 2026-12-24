@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const studentController = require('../controllers/studentController');
 const { verifyToken, requireRole } = require('../middlewares/authMiddleware');
+const { uploadConsentMiddleware } = require('../middlewares/uploadConsent');
 
 /**
  * @swagger
@@ -125,5 +126,17 @@ router.get('/:id', verifyToken, requireRole(['ADMIN', 'OFFICE'], 401), studentCo
  *         description: Studente non trovato
  */
 router.put('/:id', verifyToken, requireRole(['ADMIN', 'OFFICE'], 401), studentController.updateStudent);
+
+// Autonomous Pickup Delegates CRUD
+router.get('/:id/delegates', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.getDelegates);
+router.post('/:id/delegates', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.createDelegate);
+router.put('/:id/delegates/:delegateId', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.updateDelegate);
+router.delete('/:id/delegates/:delegateId', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.deleteDelegate);
+
+// Autonomous Consents & PDF Files CRUD
+router.get('/:id/consents', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.getConsents);
+router.post('/:id/consents/:type', verifyToken, requireRole(['ADMIN', 'OFFICE']), uploadConsentMiddleware, studentController.upsertConsent);
+router.get('/:id/consents/:type/file', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.downloadConsentFile);
+router.delete('/:id/consents/:type/file', verifyToken, requireRole(['ADMIN', 'OFFICE']), studentController.deleteConsentFile);
 
 module.exports = router;

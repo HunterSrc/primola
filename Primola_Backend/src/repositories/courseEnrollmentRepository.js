@@ -9,6 +9,7 @@ const mapInstallmentRow = (row) => ({
   status: row.status,
   paid_at: formatDateStr(row.paid_at),
   payment_method: row.payment_method || null,
+  receipt_reference: row.receipt_reference || null,
   notes: row.notes || null,
   created_at: row.created_at,
   updated_at: row.updated_at
@@ -58,7 +59,7 @@ class CourseEnrollmentRepository {
 
     const enrollmentIds = rows.map((r) => r.id);
     const instRes = await db.query(
-      `SELECT id, enrollment_id, installment_number, amount, status, paid_at, payment_method, notes, created_at, updated_at
+      `SELECT id, enrollment_id, installment_number, amount, status, paid_at, payment_method, receipt_reference, notes, created_at, updated_at
        FROM course_installments
        WHERE enrollment_id = ANY($1::uuid[])
        ORDER BY enrollment_id ASC, installment_number ASC`,
@@ -276,22 +277,22 @@ class CourseEnrollmentRepository {
     return { id, project_id: projectId, actual_enrolled: actualEnrolled };
   }
 
-  async settleEnrollment(id, { paid_at, payment_method = null, notes } = {}) {
+  async settleEnrollment(id, { paid_at, payment_method = null, receipt_reference = null, notes } = {}) {
     const existing = await this.findById(id);
     if (!existing) return null;
 
     const paidAtDate = formatDateStr(paid_at) || new Date().toISOString().slice(0, 10);
-    const params = [paidAtDate, payment_method || null, id];
+    const params = [paidAtDate, payment_method || null, receipt_reference || null, id];
     let notesClause = '';
     if (notes !== undefined) {
-      notesClause = ', notes = $4';
+      notesClause = ', notes = $5';
       params.push(notes || null);
     }
 
     const updateRes = await db.query(
       `UPDATE course_installments
-       SET status = 'PAID', paid_at = $1, payment_method = $2${notesClause}, updated_at = NOW()
-       WHERE enrollment_id = $3 AND status = 'PENDING'
+       SET status = 'PAID', paid_at = $1, payment_method = $2, receipt_reference = $3${notesClause}, updated_at = NOW()
+       WHERE enrollment_id = $4 AND status = 'PENDING'
        RETURNING id`,
       params
     );
@@ -302,7 +303,7 @@ class CourseEnrollmentRepository {
 
   async findInstallmentById(installmentId) {
     const res = await db.query(
-      `SELECT id, enrollment_id, installment_number, amount, status, paid_at, payment_method, notes, created_at, updated_at
+      `SELECT id, enrollment_id, installment_number, amount, status, paid_at, payment_method, receipt_reference, notes, created_at, updated_at
        FROM course_installments
        WHERE id = $1`,
       [installmentId]
@@ -311,7 +312,7 @@ class CourseEnrollmentRepository {
     return mapInstallmentRow(res.rows[0]);
   }
 
-  async payInstallment(installmentId, { amount, paid_at, payment_method = null, notes } = {}) {
+  async payInstallment(installmentId, { amount, paid_at, payment_method = null, receipt_reference = null, notes } = {}) {
     const existing = await this.findInstallmentById(installmentId);
     if (!existing) return null;
 
@@ -321,13 +322,14 @@ class CourseEnrollmentRepository {
         ? Number(Number(amount).toFixed(2))
         : existing.amount;
     const nextNotes = notes !== undefined ? (notes || null) : existing.notes;
+    const nextReceiptRef = receipt_reference !== undefined ? (receipt_reference || null) : existing.receipt_reference;
 
     const res = await db.query(
       `UPDATE course_installments
-       SET status = 'PAID', amount = $1, paid_at = $2, payment_method = $3, notes = $4, updated_at = NOW()
-       WHERE id = $5
-       RETURNING id, enrollment_id, installment_number, amount, status, paid_at, payment_method, notes, created_at, updated_at`,
-      [nextAmount, paidAtDate, payment_method || null, nextNotes, installmentId]
+       SET status = 'PAID', amount = $1, paid_at = $2, payment_method = $3, receipt_reference = $4, notes = $5, updated_at = NOW()
+       WHERE id = $6
+       RETURNING id, enrollment_id, installment_number, amount, status, paid_at, payment_method, receipt_reference, notes, created_at, updated_at`,
+      [nextAmount, paidAtDate, payment_method || null, nextReceiptRef, nextNotes, installmentId]
     );
 
     if (amount !== undefined && amount !== null && amount !== '') {
@@ -345,9 +347,9 @@ class CourseEnrollmentRepository {
 
     const res = await db.query(
       `UPDATE course_installments
-       SET status = 'PENDING', paid_at = NULL, payment_method = NULL, updated_at = NOW()
+       SET status = 'PENDING', paid_at = NULL, payment_method = NULL, receipt_reference = NULL, updated_at = NOW()
        WHERE id = $1
-       RETURNING id, enrollment_id, installment_number, amount, status, paid_at, payment_method, notes, created_at, updated_at`,
+       RETURNING id, enrollment_id, installment_number, amount, status, paid_at, payment_method, receipt_reference, notes, created_at, updated_at`,
       [installmentId]
     );
 
@@ -367,7 +369,7 @@ class CourseEnrollmentRepository {
       `UPDATE course_installments
        SET amount = $1, notes = $2, updated_at = NOW()
        WHERE id = $3
-       RETURNING id, enrollment_id, installment_number, amount, status, paid_at, payment_method, notes, created_at, updated_at`,
+       RETURNING id, enrollment_id, installment_number, amount, status, paid_at, payment_method, receipt_reference, notes, created_at, updated_at`,
       [nextAmount, nextNotes, installmentId]
     );
 

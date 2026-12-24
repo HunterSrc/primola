@@ -9,6 +9,8 @@ export interface AssignedTariff {
   tariff_id: string;
   amount_paid: number;
   covered_days: number;
+  is_paid?: boolean;
+  paid_at?: string | null;
   assigned_at?: string;
   notes?: string | null;
 }
@@ -26,12 +28,35 @@ export interface PreviousMonthPending {
   has_pending: boolean;
 }
 
+export interface ArrearPeriod {
+  year: number;
+  month: number;
+  extra_days: number;
+  extra_residual: number;
+  meals_count: number;
+  meals_residual: number;
+  total_residual: number;
+}
+
+export interface StudentArrears {
+  unpaid_packages: AssignedTariff[];
+  periods: ArrearPeriod[];
+  total_arrears: number;
+}
+
+export interface StudentOpeningBalance {
+  current_unpaid_packages_total: number;
+  arrears_total: number;
+  total_due: number;
+}
+
 export interface StudentMonthlyBilling {
   student_id: number;
   first_name: string;
   last_name: string;
   school?: string | null;
   assigned_packages: AssignedTariff[];
+  tariffs?: AssignedTariff[];
   total_paid_packages: number;
   total_covered_days: number;
   days_present: number;
@@ -48,7 +73,11 @@ export interface StudentMonthlyBilling {
   payment_method?: string | null;
   total_due_month: number;
   notes?: string | null;
+  package_alert_state?: 'OK' | 'OVER_PACKAGE' | 'NO_PACKAGE';
+  arrears?: StudentArrears;
+  opening_balance?: StudentOpeningBalance;
   previous_month_pending?: PreviousMonthPending | null;
+  movements?: PaymentMovement[];
 }
 
 export interface MonthlyBillingSummary {
@@ -91,4 +120,46 @@ export interface SettlePayload {
   settle_meals?: boolean;
   payment_method?: string | null;
   notes?: string | null;
+}
+
+export type PaymentAllocationType = 'PACKAGE' | 'EXTRA' | 'MEALS';
+
+export interface PaymentAllocation {
+  id: string;
+  payment_id: string;
+  allocation_type: PaymentAllocationType;
+  tariff_id?: string | null;
+  ref_year: number;
+  ref_month: number;
+  amount: number;
+  created_at?: string;
+}
+
+export interface PaymentMovement {
+  id: string;
+  student_id: string | number;
+  payment_date: string;
+  payment_method: string;
+  receipt_reference?: string | null;
+  total_amount: number;
+  notes?: string;
+  created_by?: string | null;
+  created_at?: string;
+  allocations: PaymentAllocation[];
+}
+
+export interface CollectPaymentPeriod {
+  year: number;
+  month: number;
+}
+
+export interface CollectPaymentPayload {
+  student_id: string | number;
+  payment_date: string;
+  payment_method: string;
+  receipt_reference?: string | null;
+  notes?: string;
+  tariff_ids?: string[];
+  extra_periods?: CollectPaymentPeriod[];
+  meals_periods?: CollectPaymentPeriod[];
 }

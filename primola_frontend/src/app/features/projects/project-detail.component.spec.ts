@@ -26,7 +26,27 @@ describe('ProjectDetailComponent', () => {
       deleteCourseEnrollment: vi.fn(),
       getUsers: vi.fn().mockReturnValue(of([{ id: 'u1', email: 't@primola.it' }])),
       assignTeacherToProject: vi.fn(),
-      removeTeacherFromProject: vi.fn()
+      removeTeacherFromProject: vi.fn(),
+      closeProject: vi.fn(),
+      getProjectExpenses: vi.fn().mockReturnValue(of([])),
+      createProjectExpense: vi.fn(),
+      deleteProjectExpense: vi.fn(),
+      getProjectTeacherPayments: vi.fn().mockReturnValue(of([])),
+      createProjectTeacherPayment: vi.fn(),
+      deleteProjectTeacherPayment: vi.fn(),
+      getProjectBalance: vi.fn().mockReturnValue(of({
+        project: { id: 'p1', is_concluded: false },
+        expected_revenues: 300,
+        paid_revenues: 200,
+        pending_revenues: 100,
+        expenses_total: 50,
+        teacher_payments_total: 80,
+        total_expenses: 130,
+        agreed_teacher_cost: 120,
+        final_balance: 70,
+        expenses: [],
+        teacher_payments: []
+      }))
     };
 
     mockAuthService = {
@@ -283,5 +303,76 @@ describe('ProjectDetailComponent', () => {
 
     component.projectForm.patchValue({ max_enrolled: 10, actual_enrolled: 5 });
     expect(component.isAtOrOverCapacity()).toBe(false);
+  });
+
+  it('should render concluded status, toggle manual close/reopen, manage expenses & teacher payments, and load course balance', () => {
+    routeId = 'p1';
+    mockApiService.getProjectById.mockReturnValue(
+      of({
+        id: 'p1',
+        title: 'Corso Ceramica',
+        type: 'CORSO',
+        is_concluded: false,
+        is_manually_closed: false,
+        teachers: [{ user_id: 'u1', first_name: 'Anna', last_name: 'Verdi' }]
+      })
+    );
+
+    component.ngOnInit();
+
+    expect(component.projectStatusLabel()).toBe('In corso');
+    expect(mockApiService.getProjectExpenses).toHaveBeenCalledWith('p1');
+    expect(mockApiService.getProjectTeacherPayments).toHaveBeenCalledWith('p1');
+    expect(mockApiService.getProjectBalance).toHaveBeenCalledWith('p1');
+    expect(component.courseBalance()?.final_balance).toBe(70);
+
+    // Manual close
+    mockApiService.closeProject.mockReturnValue(of({ id: 'p1', is_manually_closed: true, is_concluded: true }));
+    component.toggleManualClose();
+    expect(mockApiService.closeProject).toHaveBeenCalledWith('p1', { is_manually_closed: true });
+    expect(component.projectStatusLabel()).toBe('Concluso');
+
+    // Add & delete expense
+    component.expenseForm.patchValue({
+      expense_date: '2026-11-10',
+      category: 'MATERIALI',
+      amount: 35,
+      description: 'Argilla',
+      receipt_reference: 'FAT-12'
+    });
+    mockApiService.createProjectExpense.mockReturnValue(of({ id: 'exp-1', amount: 35 }));
+    component.addExpense();
+    expect(mockApiService.createProjectExpense).toHaveBeenCalledWith('p1', expect.objectContaining({
+      category: 'MATERIALI',
+      amount: 35,
+      receipt_reference: 'FAT-12'
+    }));
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApiService.deleteProjectExpense.mockReturnValue(of(true));
+    component.deleteExpense('exp-1');
+    expect(mockApiService.deleteProjectExpense).toHaveBeenCalledWith('p1', 'exp-1');
+
+    // Add & delete teacher payment
+    component.teacherPaymentForm.patchValue({
+      user_id: 'u1',
+      payment_date: '2026-11-15',
+      amount: 100,
+      payment_method: 'BONIFICO',
+      receipt_reference: 'BON-44',
+      notes: 'Acconto'
+    });
+    mockApiService.createProjectTeacherPayment.mockReturnValue(of({ id: 'tp-1', amount: 100 }));
+    component.addTeacherPayment();
+    expect(mockApiService.createProjectTeacherPayment).toHaveBeenCalledWith('p1', expect.objectContaining({
+      user_id: 'u1',
+      payment_method: 'BONIFICO',
+      receipt_reference: 'BON-44'
+    }));
+
+    mockApiService.deleteProjectTeacherPayment.mockReturnValue(of(true));
+    component.deleteTeacherPayment('tp-1');
+    expect(mockApiService.deleteProjectTeacherPayment).toHaveBeenCalledWith('p1', 'tp-1');
+    confirmSpy.mockRestore();
   });
 });

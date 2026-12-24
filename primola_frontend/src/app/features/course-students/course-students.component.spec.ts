@@ -101,13 +101,25 @@ describe('CourseStudentsComponent', () => {
     component.form.nome = 'Luca';
     component.form.cognome = 'Bianchi';
     component.form.possiede_tessera = true;
-    component.form.data_scadenza_tessera = '2027-05-01';
-    component.onTesseraToggle(false);
-    expect(component.form.data_scadenza_tessera).toBe('');
+    component.form.anno_tessera_arci = '2026/2027';
+    component.form.numero_tessera_arci = 'ARCI-123';
+    expect(component.getArciExpiryDisplay()).toBe('30/09/2027');
 
+    component.onTesseraToggle(false);
+    expect(component.form.anno_tessera_arci).toBe('');
+    expect(component.form.numero_tessera_arci).toBe('');
+
+    component.form.possiede_tessera = true;
+    component.form.anno_tessera_arci = '2026/2027';
+    component.form.numero_tessera_arci = '  ARCI-999  ';
     mockApi.createCourseStudent.mockReturnValue(of({ id: 'cs2' }));
     component.saveStudent();
-    expect(mockApi.createCourseStudent).toHaveBeenCalled();
+    expect(mockApi.createCourseStudent).toHaveBeenCalledWith(expect.objectContaining({
+      possiede_tessera: true,
+      anno_tessera_arci: '2026/2027',
+      data_scadenza_tessera: '2027-09-30',
+      numero_tessera_arci: 'ARCI-999'
+    }));
     expect(component.showStudentModal()).toBe(false);
     expect(component.alertType()).toBe('success');
 

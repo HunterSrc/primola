@@ -9,9 +9,20 @@ import {
   MensaReport,
   MonthlyReport,
   AttendanceRecord,
+  ExpectedAttendancesResponse,
+  StudentDelegate,
+  StudentConsent,
+  ConsentType,
   User,
   Project,
   ProjectReportData,
+  CourseExpense,
+  CourseExpenseCategory,
+  CourseTeacherPayment,
+  PaymentMethod,
+  CourseBalance,
+  CoursesBalanceReport,
+  PopulateTypicalWeekResponse,
   AfterschoolAssignment,
   AfterschoolWeekSchedule,
   TeacherShift,
@@ -34,6 +45,8 @@ import {
   UpdateAssignedTariffPayload,
   SettlePayload,
   AssignedTariff,
+  CollectPaymentPayload,
+  PaymentMovement,
   CourseStudent,
   CourseEnrollment,
   CourseInstallment,
@@ -78,7 +91,14 @@ export class ApiService {
             weekly_meals: item.pasti_settimanali !== undefined ? Number(item.pasti_settimanali) : (item.weekly_meals ?? 0),
             main_tutor_name: (item.tutor_first_name && item.tutor_last_name) ? `${item.tutor_first_name} ${item.tutor_last_name}` : item.main_tutor_name,
             main_tutor_phone: item.tutor_phone || item.main_tutor_phone,
-            main_tutor_email: item.tutor_email || item.main_tutor_email || ''
+            main_tutor_email: item.tutor_email || item.main_tutor_email || '',
+            possiede_tessera: item.possiede_tessera !== undefined ? Boolean(item.possiede_tessera) : undefined,
+            numero_tessera_arci: item.numero_tessera_arci ?? null,
+            anno_tessera_arci: item.anno_tessera_arci ?? null,
+            data_scadenza_tessera: item.data_scadenza_tessera ?? null,
+            card_status: item.card_status,
+            days_to_expiry: item.days_to_expiry ?? null,
+            is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta)
           };
         });
       }),
@@ -130,7 +150,17 @@ export class ApiService {
           weekly_meals: item.pasti_settimanali !== undefined ? Number(item.pasti_settimanali) : (item.weekly_meals ?? 0),
           main_tutor_name: tutors.find(t => t.is_main)?.first_name ? `${tutors.find(t => t.is_main)?.first_name} ${tutors.find(t => t.is_main)?.last_name}` : undefined,
           main_tutor_phone: tutors.find(t => t.is_main)?.phone,
-          tutors
+          tutors,
+          possiede_tessera: item.possiede_tessera !== undefined ? Boolean(item.possiede_tessera) : false,
+          numero_tessera_arci: item.numero_tessera_arci || '',
+          anno_tessera_arci: item.anno_tessera_arci || '',
+          data_scadenza_tessera: item.data_scadenza_tessera ? String(item.data_scadenza_tessera).slice(0, 10) : '',
+          card_status: item.card_status,
+          days_to_expiry: item.days_to_expiry ?? null,
+          is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta),
+          emergency_contact_name: item.emergency_contact_name || '',
+          emergency_contact_phone: item.emergency_contact_phone || '',
+          emergency_contact_relation: item.emergency_contact_relation || ''
         } as Student;
       }),
       catchError(err => {
@@ -162,7 +192,14 @@ export class ApiService {
         luogo_nascita: studentData.birth_place || '',
         residenza: studentData.residence || 'N/D',
         giorni_abbonamento: days,
-        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals
+        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals,
+        ...(studentData.possiede_tessera !== undefined ? { possiede_tessera: studentData.possiede_tessera } : {}),
+        ...(studentData.numero_tessera_arci !== undefined ? { numero_tessera_arci: studentData.numero_tessera_arci } : {}),
+        ...(studentData.anno_tessera_arci !== undefined ? { anno_tessera_arci: studentData.anno_tessera_arci } : {}),
+        ...(studentData.data_scadenza_tessera !== undefined ? { data_scadenza_tessera: studentData.data_scadenza_tessera } : {}),
+        ...(studentData.emergency_contact_name !== undefined ? { emergency_contact_name: studentData.emergency_contact_name } : {}),
+        ...(studentData.emergency_contact_phone !== undefined ? { emergency_contact_phone: studentData.emergency_contact_phone } : {}),
+        ...(studentData.emergency_contact_relation !== undefined ? { emergency_contact_relation: studentData.emergency_contact_relation } : {})
       },
       tutors: (studentData.tutors || []).map((t, idx) => ({
         first_name: t.first_name,
@@ -210,7 +247,14 @@ export class ApiService {
         luogo_nascita: studentData.birth_place || '',
         residenza: studentData.residence || 'N/D',
         giorni_abbonamento: days,
-        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals
+        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals,
+        ...(studentData.possiede_tessera !== undefined ? { possiede_tessera: studentData.possiede_tessera } : {}),
+        ...(studentData.numero_tessera_arci !== undefined ? { numero_tessera_arci: studentData.numero_tessera_arci } : {}),
+        ...(studentData.anno_tessera_arci !== undefined ? { anno_tessera_arci: studentData.anno_tessera_arci } : {}),
+        ...(studentData.data_scadenza_tessera !== undefined ? { data_scadenza_tessera: studentData.data_scadenza_tessera } : {}),
+        ...(studentData.emergency_contact_name !== undefined ? { emergency_contact_name: studentData.emergency_contact_name } : {}),
+        ...(studentData.emergency_contact_phone !== undefined ? { emergency_contact_phone: studentData.emergency_contact_phone } : {}),
+        ...(studentData.emergency_contact_relation !== undefined ? { emergency_contact_relation: studentData.emergency_contact_relation } : {})
       },
       tutors: (studentData.tutors || []).map((t, idx) => ({
         first_name: t.first_name,
@@ -236,37 +280,70 @@ export class ApiService {
   }
 
   // Presenze
-  getExpectedAttendances(date: string): Observable<AttendanceRecord[]> {
+  getExpectedAttendances(date: string): Observable<ExpectedAttendancesResponse> {
     const params = new HttpParams().set('date', date);
-    return this.http.get<ApiResponse<any[]>>(`${this.baseUrl}/attendances/expected`, { params }).pipe(
+    return this.http.get<ApiResponse<any>>(`${this.baseUrl}/attendances/expected`, { params }).pipe(
       map(res => {
-        if (!Array.isArray(res.data)) return [];
-        return res.data.map(item => ({
-          student_id: item.student_id,
-          first_name: item.first_name,
-          last_name: item.last_name,
-          school: item.scuola || item.school || '',
-          main_tutor_phone: item.main_tutor_phone || item.tutor_phone || '',
-          is_present: !!item.is_present,
-          has_meal: !!item.canteen_used || !!item.has_meal,
-          notes: item.notes || ''
-        }));
+        const rawRecords = Array.isArray(res.data)
+          ? res.data
+          : (Array.isArray(res.data?.records) ? res.data.records : []);
+        const hasShift = Array.isArray(res.data)
+          ? true
+          : Boolean(res.data?.has_shift);
+
+        return {
+          has_shift: hasShift,
+          records: rawRecords.map((item: any) => ({
+            student_id: item.student_id,
+            first_name: item.first_name,
+            last_name: item.last_name,
+            school: item.scuola || item.school || '',
+            main_tutor_name: item.main_tutor_name || '',
+            main_tutor_phone: item.main_tutor_phone || item.tutor_phone || '',
+            status: item.status ?? (item.is_present ? 'PRESENT' : 'PLANNED'),
+            is_present: item.status ? item.status === 'PRESENT' : !!item.is_present,
+            has_meal: !!item.canteen_used || !!item.has_meal,
+            notes: item.notes || '',
+            allergeni_note: item.allergeni_note || '',
+            emergency_contact: item.emergency_contact,
+            pickup_delegates: Array.isArray(item.pickup_delegates) ? item.pickup_delegates : [],
+            days_present_month: item.days_present_month,
+            covered_days_month: item.covered_days_month,
+            package_alert_state: item.package_alert_state
+          }))
+        };
       }),
       catchError(err => {
         console.warn('Backend unavailable, generating mock expected attendances', err);
-        return of(this.getMockExpectedAttendances());
+        return of({
+          has_shift: true,
+          records: this.getMockExpectedAttendances()
+        });
       })
     );
   }
 
   saveAttendancesBulk(date: string, records: AttendanceRecord[]): Observable<{ count: number }> {
-    const payload = records.map(r => ({
-      student_id: r.student_id,
-      date,
-      is_present: !!r.is_present,
-      canteen_used: !!r.has_meal,
-      notes: r.notes || ''
-    }));
+    const payload = records.map(r => {
+      if (r.status) {
+        const isPresent = r.status === 'PRESENT';
+        return {
+          student_id: r.student_id,
+          date,
+          status: r.status,
+          is_present: isPresent,
+          canteen_used: isPresent ? !!r.has_meal : false,
+          notes: r.notes || ''
+        };
+      }
+      return {
+        student_id: r.student_id,
+        date,
+        is_present: !!r.is_present,
+        canteen_used: !!r.has_meal,
+        notes: r.notes || ''
+      };
+    });
 
     return this.http.post<ApiResponse<any>>(`${this.baseUrl}/attendances/bulk`, payload).pipe(
       map(res => ({ count: res.data?.records?.length || records.length })),
@@ -1007,7 +1084,7 @@ export class ApiService {
 
   settleCourseEnrollment(
     id: string,
-    data: { paid_at?: string; payment_method: string; notes?: string }
+    data: { paid_at?: string; payment_method: string; receipt_reference?: string | null; notes?: string }
   ): Observable<CourseEnrollment> {
     return this.http.post<ApiResponse<{ enrollment: CourseEnrollment; settled_count?: number }>>(
       `${this.baseUrl}/course-enrollments/${id}/settle`,
@@ -1019,7 +1096,7 @@ export class ApiService {
 
   payCourseInstallment(
     installmentId: string,
-    data: { amount?: number; paid_at?: string; payment_method: string; notes?: string }
+    data: { amount?: number; paid_at?: string; payment_method: string; receipt_reference?: string | null; notes?: string }
   ): Observable<CourseEnrollment> {
     return this.http.post<ApiResponse<{ enrollment: CourseEnrollment; installment?: CourseInstallment }>>(
       `${this.baseUrl}/course-enrollments/installments/${installmentId}/pay`,
@@ -1047,6 +1124,183 @@ export class ApiService {
       data
     ).pipe(
       map(res => res.data.enrollment)
+    );
+  }
+
+  // ================= DELEGATI & CONSENSI STUDENTI =================
+  getStudentDelegates(studentId: string | number): Observable<StudentDelegate[]> {
+    return this.http.get<ApiResponse<StudentDelegate[]>>(`${this.baseUrl}/students/${studentId}/delegates`).pipe(
+      map(res => res.data || [])
+    );
+  }
+
+  createStudentDelegate(studentId: string | number, payload: Partial<StudentDelegate>): Observable<StudentDelegate> {
+    return this.http.post<ApiResponse<StudentDelegate>>(`${this.baseUrl}/students/${studentId}/delegates`, payload).pipe(
+      map(res => res.data)
+    );
+  }
+
+  updateStudentDelegate(
+    studentId: string | number,
+    delegateId: string,
+    payload: Partial<StudentDelegate>
+  ): Observable<StudentDelegate> {
+    return this.http.put<ApiResponse<StudentDelegate>>(
+      `${this.baseUrl}/students/${studentId}/delegates/${delegateId}`,
+      payload
+    ).pipe(
+      map(res => res.data)
+    );
+  }
+
+  deleteStudentDelegate(studentId: string | number, delegateId: string): Observable<boolean> {
+    return this.http.delete<ApiResponse<{ message?: string }>>(
+      `${this.baseUrl}/students/${studentId}/delegates/${delegateId}`
+    ).pipe(
+      map(res => res.success)
+    );
+  }
+
+  getStudentConsents(studentId: string | number): Observable<StudentConsent[]> {
+    return this.http.get<ApiResponse<StudentConsent[]>>(`${this.baseUrl}/students/${studentId}/consents`).pipe(
+      map(res => res.data || [])
+    );
+  }
+
+  upsertStudentConsent(
+    studentId: string | number,
+    type: ConsentType,
+    formData: FormData
+  ): Observable<StudentConsent> {
+    return this.http.post<ApiResponse<StudentConsent>>(
+      `${this.baseUrl}/students/${studentId}/consents/${type}`,
+      formData
+    ).pipe(
+      map(res => res.data)
+    );
+  }
+
+  downloadStudentConsentFile(studentId: string | number, type: ConsentType): Observable<Blob> {
+    return this.http.get(`${this.baseUrl}/students/${studentId}/consents/${type}/file`, {
+      responseType: 'blob'
+    });
+  }
+
+  deleteStudentConsentFile(studentId: string | number, type: ConsentType): Observable<StudentConsent> {
+    return this.http.delete<ApiResponse<StudentConsent>>(
+      `${this.baseUrl}/students/${studentId}/consents/${type}/file`
+    ).pipe(
+      map(res => res.data)
+    );
+  }
+
+  // ================= CASSA PAGAMENTI DOPOSCUOLA =================
+  collectPayment(payload: CollectPaymentPayload): Observable<PaymentMovement> {
+    return this.http.post<ApiResponse<PaymentMovement>>(`${this.baseUrl}/payments/collect`, payload).pipe(
+      map(res => res.data)
+    );
+  }
+
+  deletePaymentMovement(paymentId: string): Observable<any> {
+    return this.http.delete<ApiResponse<any>>(`${this.baseUrl}/payments/movements/${paymentId}`).pipe(
+      map(res => res.data)
+    );
+  }
+
+  // ================= BILANCIO, CHIUSURA & SPESE CORSI =================
+  closeProject(
+    projectId: string,
+    payload: { is_manually_closed: boolean; closed_at?: string | null }
+  ): Observable<Project> {
+    return this.http.patch<ApiResponse<Project>>(`${this.baseUrl}/projects/${projectId}/close`, payload).pipe(
+      map(res => res.data)
+    );
+  }
+
+  getProjectExpenses(projectId: string): Observable<CourseExpense[]> {
+    return this.http.get<ApiResponse<CourseExpense[]>>(`${this.baseUrl}/projects/${projectId}/expenses`).pipe(
+      map(res => res.data || [])
+    );
+  }
+
+  createProjectExpense(
+    projectId: string,
+    payload: {
+      expense_date: string;
+      category: CourseExpenseCategory;
+      amount: number;
+      description?: string;
+      receipt_reference?: string | null;
+    }
+  ): Observable<CourseExpense> {
+    return this.http.post<ApiResponse<CourseExpense>>(`${this.baseUrl}/projects/${projectId}/expenses`, payload).pipe(
+      map(res => res.data)
+    );
+  }
+
+  deleteProjectExpense(projectId: string, expenseId: string): Observable<boolean> {
+    return this.http.delete<ApiResponse<{ message?: string }>>(
+      `${this.baseUrl}/projects/${projectId}/expenses/${expenseId}`
+    ).pipe(
+      map(res => res.success)
+    );
+  }
+
+  getProjectTeacherPayments(projectId: string): Observable<CourseTeacherPayment[]> {
+    return this.http.get<ApiResponse<CourseTeacherPayment[]>>(
+      `${this.baseUrl}/projects/${projectId}/teacher-payments`
+    ).pipe(
+      map(res => res.data || [])
+    );
+  }
+
+  createProjectTeacherPayment(
+    projectId: string,
+    payload: {
+      user_id: string;
+      payment_date: string;
+      amount: number;
+      payment_method: PaymentMethod;
+      receipt_reference?: string | null;
+      notes?: string;
+    }
+  ): Observable<CourseTeacherPayment> {
+    return this.http.post<ApiResponse<CourseTeacherPayment>>(
+      `${this.baseUrl}/projects/${projectId}/teacher-payments`,
+      payload
+    ).pipe(
+      map(res => res.data)
+    );
+  }
+
+  deleteProjectTeacherPayment(projectId: string, paymentId: string): Observable<boolean> {
+    return this.http.delete<ApiResponse<{ message?: string }>>(
+      `${this.baseUrl}/projects/${projectId}/teacher-payments/${paymentId}`
+    ).pipe(
+      map(res => res.success)
+    );
+  }
+
+  getProjectBalance(projectId: string): Observable<CourseBalance> {
+    return this.http.get<ApiResponse<CourseBalance>>(`${this.baseUrl}/projects/${projectId}/balance`).pipe(
+      map(res => res.data)
+    );
+  }
+
+  getCoursesBalanceReport(status: 'ALL' | 'ACTIVE' | 'CONCLUDED' = 'ALL'): Observable<CoursesBalanceReport> {
+    const params = new HttpParams().set('status', status);
+    return this.http.get<ApiResponse<CoursesBalanceReport>>(`${this.baseUrl}/reports/courses-balance`, { params }).pipe(
+      map(res => res.data)
+    );
+  }
+
+  // ================= POPOLAMENTO SETTIMANA TIPO DOPOSCUOLA =================
+  populateTypicalWeek(weekStart: string): Observable<PopulateTypicalWeekResponse> {
+    return this.http.post<ApiResponse<PopulateTypicalWeekResponse>>(
+      `${this.baseUrl}/afterschool/populate-typical-week`,
+      { week_start: weekStart }
+    ).pipe(
+      map(res => res.data)
     );
   }
 }

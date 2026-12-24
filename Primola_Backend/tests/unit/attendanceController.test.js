@@ -35,8 +35,9 @@ describe('attendanceController unit tests', () => {
       expect(mockRes.status).toHaveBeenCalledWith(400);
     });
 
-    it('should return 200 with expected students on valid date', async () => {
+    it('should return 200 with { has_shift: true, records } on valid date for ADMIN/OFFICE', async () => {
       mockReq.query.date = '2026-10-22';
+      mockReq.user = { id: 'admin-1', groups: ['ADMIN'] };
       const expected = [{ student_id: 1, name: 'Student 1' }];
       attendanceRepository.getExpectedStudents.mockResolvedValue(expected);
 
@@ -45,9 +46,52 @@ describe('attendanceController unit tests', () => {
       expect(mockRes.status).toHaveBeenCalledWith(200);
       expect(mockRes.json).toHaveBeenCalledWith({
         success: true,
-        data: expected,
+        data: { has_shift: true, records: expected },
         error: null
       });
+    });
+
+    it('should return { has_shift: false, records: [] } when TEACHER has no shift on date', async () => {
+      mockReq.query.date = '2027-01-12';
+      mockReq.user = { id: 'teacher-1', groups: ['TEACHER'] };
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(false);
+
+      await attendanceController.getExpected(mockReq, mockRes, nextFn);
+
+      expect(attendanceRepository.hasTeacherShiftOnDate).toHaveBeenCalledWith('teacher-1', '2027-01-12');
+      expect(attendanceRepository.getExpectedStudents).not.toHaveBeenCalled();
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      expect(mockRes.json).toHaveBeenCalledWith({
+        success: true,
+        data: { has_shift: false, records: [] },
+        error: null
+      });
+    });
+
+    it('should normalize NO_PACKAGE to OK and strip Euro fields when TEACHER has shift', async () => {
+      mockReq.query.date = '2027-01-12';
+      mockReq.user = { id: 'teacher-1', groups: ['TEACHER'] };
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(true);
+      attendanceRepository.getExpectedStudents.mockResolvedValue([
+        {
+          student_id: 's1',
+          package_alert_state: 'NO_PACKAGE',
+          amount_paid: 120
+        },
+        {
+          student_id: 's2',
+          package_alert_state: 'OVER_PACKAGE'
+        }
+      ]);
+
+      await attendanceController.getExpected(mockReq, mockRes, nextFn);
+
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      const payload = mockRes.json.mock.calls[0][0];
+      expect(payload.data.has_shift).toBe(true);
+      expect(payload.data.records[0].package_alert_state).toBe('OK');
+      expect(payload.data.records[0].amount_paid).toBeUndefined();
+      expect(payload.data.records[1].package_alert_state).toBe('OVER_PACKAGE');
     });
 
     it('should call next(err) when repository throws', async () => {
@@ -89,13 +133,27 @@ describe('attendanceController unit tests', () => {
       });
     });
 
-    it('should sanitize meal when caller is TEACHER only', async () => {
-      mockReq.user = { role: 'TEACHER' };
+    it('should return 403 when TEACHER has no shift on date in bulkUpsert', async () => {
+      mockReq.user = { id: 'teacher-1', groups: ['TEACHER'] };
       mockReq.body = [
-        { student_id: 1, date: '2026-10-22', is_present: true, canteen_used: true }
+        { student_id: 1, date: '2027-01-12', status: 'PRESENT', canteen_used: true }
       ];
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(false);
+
+      await attendanceController.bulkUpsert(mockReq, mockRes, nextFn);
+
+      expect(mockRes.status).toHaveBeenCalledWith(403);
+      expect(attendanceRepository.bulkUpsertAttendances).not.toHaveBeenCalled();
+    });
+
+    it('should allow on-shift TEACHER to update both status and canteen_used on existing rows', async () => {
+      mockReq.user = { id: 'teacher-1', groups: ['TEACHER'] };
+      mockReq.body = [
+        { student_id: 1, date: '2027-01-12', status: 'PRESENT', canteen_used: true }
+      ];
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(true);
       attendanceRepository.getExpectedStudents.mockResolvedValue([
-        { student_id: 1, is_present: false, canteen_used: false }
+        { student_id: 1, status: 'PLANNED', is_present: false, canteen_used: false }
       ]);
       attendanceRepository.bulkUpsertAttendances.mockImplementation(async (list) => list);
 
@@ -104,8 +162,36 @@ describe('attendanceController unit tests', () => {
       expect(attendanceRepository.bulkUpsertAttendances).toHaveBeenCalledWith([
         expect.objectContaining({
           student_id: 1,
-          date: '2026-10-22',
+          date: '2027-01-12',
+          status: 'PRESENT',
           is_present: true,
+          canteen_used: true
+        })
+      ]);
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+    });
+
+    it('should force is_present=false and canteen_used=false when status is ABSENT or PLANNED', async () => {
+      mockReq.user = { id: 'admin-1', groups: ['ADMIN'] };
+      mockReq.body = [
+        { student_id: 1, date: '2027-01-12', status: 'ABSENT', is_present: true, canteen_used: true },
+        { student_id: 2, date: '2027-01-12', status: 'PLANNED', is_present: true, canteen_used: true }
+      ];
+      attendanceRepository.bulkUpsertAttendances.mockImplementation(async (list) => list);
+
+      await attendanceController.bulkUpsert(mockReq, mockRes, nextFn);
+
+      expect(attendanceRepository.bulkUpsertAttendances).toHaveBeenCalledWith([
+        expect.objectContaining({
+          student_id: 1,
+          status: 'ABSENT',
+          is_present: false,
+          canteen_used: false
+        }),
+        expect.objectContaining({
+          student_id: 2,
+          status: 'PLANNED',
+          is_present: false,
           canteen_used: false
         })
       ]);

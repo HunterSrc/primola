@@ -8,6 +8,7 @@ import {
   OperationalMonthlyReport
 } from '../../core/models';
 import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
+import { getSelectableYears } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-reports',
@@ -458,7 +459,7 @@ export class ReportsComponent implements OnInit {
     { value: 12, name: 'Dicembre' }
   ];
 
-  readonly yearsList = [2024, 2025, 2026, 2027, 2028];
+  readonly yearsList = getSelectableYears();
 
   ngOnInit(): void {
     this.loadOperationalReport();

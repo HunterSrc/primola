@@ -160,6 +160,7 @@ class AfterschoolRepository {
         s.cognome AS last_name,
         s.scuola,
         s.giorni_abbonamento,
+        a.status,
         COALESCE(a.is_present, false) AS is_present,
         COALESCE(a.canteen_used, false) AS canteen_used,
         COALESCE(a.notes, '') AS notes,
@@ -198,9 +199,82 @@ class AfterschoolRepository {
   }
 
   /**
+   * Calcola gli avvisi di sforamento pacchetto mensile per gli studenti interessati nelle date target.
+   * Restituisce un record per ogni (student_id, year, month) dove covered_days > 0 e scheduled_days > covered_days.
+   */
+  async _computePackageWarnings(runner, studentIds, targetDates) {
+    if (!studentIds || studentIds.length === 0 || !targetDates || targetDates.length === 0) {
+      return [];
+    }
+
+    const monthKeys = new Set();
+    for (const d of targetDates) {
+      const [y, m] = d.split('-');
+      monthKeys.add(`${parseInt(y, 10)}-${parseInt(m, 10)}`);
+    }
+
+    const warnings = [];
+    for (const key of monthKeys) {
+      const [year, month] = key.split('-').map(Number);
+      const yStr = String(year);
+      const mStr = String(month).padStart(2, '0');
+      const lastDay = new Date(Date.UTC(year, month, 0)).getUTCDate();
+      const monthStart = `${yStr}-${mStr}-01`;
+      const monthEnd = `${yStr}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+
+      const covRes = await runner.query(
+        `SELECT smt.student_id, s.nome AS first_name, s.cognome AS last_name,
+                COALESCE(SUM(smt.covered_days), 0)::int AS covered_days
+         FROM student_monthly_tariffs smt
+         JOIN students s ON s.id = smt.student_id
+         WHERE smt.student_id = ANY($1) AND smt.year = $2 AND smt.month = $3
+         GROUP BY smt.student_id, s.nome, s.cognome`,
+        [studentIds, year, month]
+      );
+
+      const coveredStudents = covRes.rows.filter(r => Number(r.covered_days) > 0);
+      if (coveredStudents.length === 0) continue;
+
+      const coveredIds = coveredStudents.map(r => r.student_id);
+      const schedRes = await runner.query(
+        `SELECT student_id, COUNT(*)::int AS scheduled_days
+         FROM attendances
+         WHERE student_id = ANY($1)
+           AND date >= $2
+           AND date <= $3
+           AND status IN ('PLANNED', 'PRESENT')
+         GROUP BY student_id`,
+        [coveredIds, monthStart, monthEnd]
+      );
+      const schedMap = new Map();
+      for (const r of schedRes.rows) {
+        schedMap.set(r.student_id, Number(r.scheduled_days || 0));
+      }
+
+      for (const stu of coveredStudents) {
+        const coveredDays = Number(stu.covered_days);
+        const scheduledDays = schedMap.get(stu.student_id) || 0;
+        if (scheduledDays > coveredDays) {
+          warnings.push({
+            student_id: stu.student_id,
+            first_name: stu.first_name,
+            last_name: stu.last_name,
+            year,
+            month,
+            scheduled_days: scheduledDays,
+            covered_days: coveredDays
+          });
+        }
+      }
+    }
+
+    return warnings;
+  }
+
+  /**
    * Copia gli studenti previsti (attendances) dalla settimana precedente (Lun-Ven),
    * saltando festività italiane e closure_days, senza sovrascrivere record esistenti.
-   * Imposta is_present = false, copia canteen_used, notes = ''.
+   * Imposta status = 'PLANNED', is_present = false, canteen_used = false, notes = ''.
    */
   async copyStudentsFromPreviousWeek(weekStartDate) {
     const pairs = this._getWeekDatePairs(weekStartDate);
@@ -212,43 +286,149 @@ class AfterschoolRepository {
       closures.map(c => (typeof c.date === 'string' ? c.date.slice(0, 10) : new Date(c.date).toISOString().slice(0, 10)))
     );
 
-    let copiedCount = 0;
+    const client = await db.getPool().connect();
+    let insertedCount = 0;
     const skippedDates = [];
+    const activeTargetDates = [];
+    const affectedStudentIds = new Set();
 
-    for (const { prevDate, targetDate } of pairs) {
-      if (isItalianHoliday(targetDate) || closureSet.has(targetDate)) {
-        skippedDates.push(targetDate);
-        continue;
-      }
+    try {
+      await client.query('BEGIN');
 
-      const prevRes = await db.query(
-        `SELECT student_id, canteen_used FROM attendances WHERE date = $1`,
-        [prevDate]
-      );
+      for (const { prevDate, targetDate } of pairs) {
+        if (isItalianHoliday(targetDate) || closureSet.has(targetDate)) {
+          skippedDates.push(targetDate);
+          continue;
+        }
+        activeTargetDates.push(targetDate);
 
-      for (const row of prevRes.rows) {
-        const existingRes = await db.query(
-          `SELECT id FROM attendances WHERE student_id = $1 AND date = $2 LIMIT 1`,
-          [row.student_id, targetDate]
+        const prevRes = await client.query(
+          `SELECT student_id FROM attendances WHERE date = $1`,
+          [prevDate]
         );
-        if (existingRes.rows.length === 0) {
-          await db.query(
-            `INSERT INTO attendances (student_id, date, is_present, canteen_used, notes)
-             VALUES ($1, $2, false, $3, '')
-             ON CONFLICT (student_id, date) DO NOTHING`,
-            [row.student_id, targetDate, !!row.canteen_used]
+
+        for (const row of prevRes.rows) {
+          const existingRes = await client.query(
+            `SELECT id FROM attendances WHERE student_id = $1 AND date = $2 LIMIT 1`,
+            [row.student_id, targetDate]
           );
-          copiedCount++;
+          if (existingRes.rows.length === 0) {
+            await client.query(
+              `INSERT INTO attendances (student_id, date, status, is_present, canteen_used, notes)
+               VALUES ($1, $2, 'PLANNED', false, false, '')
+               ON CONFLICT (student_id, date) DO NOTHING`,
+              [row.student_id, targetDate]
+            );
+            insertedCount++;
+            affectedStudentIds.add(row.student_id);
+          }
         }
       }
-    }
 
-    return {
-      week_start: targetStart,
-      previous_week_start: pairs[0].prevDate,
-      copied_count: copiedCount,
-      skipped_dates: skippedDates
-    };
+      const packageWarnings = await this._computePackageWarnings(
+        client,
+        Array.from(affectedStudentIds),
+        activeTargetDates
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        week_start: targetStart,
+        previous_week_start: pairs[0].prevDate,
+        inserted_count: insertedCount,
+        copied_count: insertedCount,
+        skipped_dates: skippedDates,
+        package_warnings: packageWarnings
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
+  /**
+   * Popola la settimana target (Lun-Ven) a partire dalla settimana tipo (students.giorni_abbonamento),
+   * saltando festività italiane e closure_days, senza sovrascrivere record esistenti.
+   * Imposta status = 'PLANNED', is_present = false, canteen_used = false, notes = ''.
+   */
+  async populateTypicalWeekStudents(weekStartDate) {
+    const pairs = this._getWeekDatePairs(weekStartDate);
+    const targetStart = pairs[0].targetDate;
+    const targetEnd = pairs[4].targetDate;
+
+    const closures = await this.findClosuresBetween(targetStart, targetEnd);
+    const closureSet = new Set(
+      closures.map(c => (typeof c.date === 'string' ? c.date.slice(0, 10) : new Date(c.date).toISOString().slice(0, 10)))
+    );
+
+    const client = await db.getPool().connect();
+    let insertedCount = 0;
+    const skippedDates = [];
+    const activeTargetDates = [];
+    const affectedStudentIds = new Set();
+
+    try {
+      await client.query('BEGIN');
+
+      const studentsRes = await client.query(
+        `SELECT id, giorni_abbonamento FROM students`
+      );
+      const students = studentsRes.rows;
+
+      for (let i = 0; i < pairs.length; i++) {
+        const targetDate = pairs[i].targetDate;
+        const isoWeekday = i + 1; // 1=Lun .. 5=Ven
+
+        if (isItalianHoliday(targetDate) || closureSet.has(targetDate)) {
+          skippedDates.push(targetDate);
+          continue;
+        }
+        activeTargetDates.push(targetDate);
+
+        for (const stu of students) {
+          const days = Array.isArray(stu.giorni_abbonamento) ? stu.giorni_abbonamento : [];
+          if (!days.includes(isoWeekday)) continue;
+
+          const existingRes = await client.query(
+            `SELECT id FROM attendances WHERE student_id = $1 AND date = $2 LIMIT 1`,
+            [stu.id, targetDate]
+          );
+          if (existingRes.rows.length === 0) {
+            await client.query(
+              `INSERT INTO attendances (student_id, date, status, is_present, canteen_used, notes)
+               VALUES ($1, $2, 'PLANNED', false, false, '')
+               ON CONFLICT (student_id, date) DO NOTHING`,
+              [stu.id, targetDate]
+            );
+            insertedCount++;
+            affectedStudentIds.add(stu.id);
+          }
+        }
+      }
+
+      const packageWarnings = await this._computePackageWarnings(
+        client,
+        Array.from(affectedStudentIds),
+        activeTargetDates
+      );
+
+      await client.query('COMMIT');
+
+      return {
+        week_start: targetStart,
+        inserted_count: insertedCount,
+        skipped_dates: skippedDates,
+        package_warnings: packageWarnings
+      };
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   /**
