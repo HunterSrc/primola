@@ -314,11 +314,14 @@ describe('PaymentsDashboardComponent', () => {
     );
     expect(component.showCollectModal()).toBe(false);
 
-    // Storno movement
+    // Storno movement closes collect modal to avoid stale modal state
+    component.openCollectModal(stuWithArrears);
+    expect(component.showCollectModal()).toBe(true);
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
     mockApi.deletePaymentMovement.mockReturnValue(of({ success: true }));
     component.stornoMovement('mov-1');
     expect(mockApi.deletePaymentMovement).toHaveBeenCalledWith('mov-1');
+    expect(component.showCollectModal()).toBe(false);
     confirmSpy.mockRestore();
   });
 });

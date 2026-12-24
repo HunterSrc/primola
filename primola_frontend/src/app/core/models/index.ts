@@ -621,8 +621,7 @@ export interface OperationalMonthlyReport {
   to: string;
   students_meals: OperationalStudentMeal[];
   afterschool_teachers: {
-    courses_balance?: CourseBalanceReportItem[];
-  summary: {
+    summary: {
       total_teachers: number;
       total_hours: number;
       total_cost: number;
@@ -877,7 +876,6 @@ export interface CourseBalanceReportItem {
 
 export interface CoursesBalanceReport {
   status: 'ALL' | 'ACTIVE' | 'CONCLUDED';
-  courses_balance?: CourseBalanceReportItem[];
   summary: {
     total_courses: number;
     total_paid_revenues: number;

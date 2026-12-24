@@ -1225,6 +1225,7 @@ export class PaymentsDashboardComponent implements OnInit {
     if (!confirm('Stornare questo movimento di incasso?')) return;
     this.api.deletePaymentMovement(paymentId).subscribe({
       next: () => {
+        this.closeCollectModal();
         this.showAlert('Movimento stornato con successo', 'success');
         this.loadBilling();
       },
