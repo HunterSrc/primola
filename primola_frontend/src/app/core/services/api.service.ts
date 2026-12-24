@@ -91,7 +91,14 @@ export class ApiService {
             weekly_meals: item.pasti_settimanali !== undefined ? Number(item.pasti_settimanali) : (item.weekly_meals ?? 0),
             main_tutor_name: (item.tutor_first_name && item.tutor_last_name) ? `${item.tutor_first_name} ${item.tutor_last_name}` : item.main_tutor_name,
             main_tutor_phone: item.tutor_phone || item.main_tutor_phone,
-            main_tutor_email: item.tutor_email || item.main_tutor_email || ''
+            main_tutor_email: item.tutor_email || item.main_tutor_email || '',
+            possiede_tessera: item.possiede_tessera !== undefined ? Boolean(item.possiede_tessera) : undefined,
+            numero_tessera_arci: item.numero_tessera_arci ?? null,
+            anno_tessera_arci: item.anno_tessera_arci ?? null,
+            data_scadenza_tessera: item.data_scadenza_tessera ?? null,
+            card_status: item.card_status,
+            days_to_expiry: item.days_to_expiry ?? null,
+            is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta)
           };
         });
       }),
@@ -143,7 +150,17 @@ export class ApiService {
           weekly_meals: item.pasti_settimanali !== undefined ? Number(item.pasti_settimanali) : (item.weekly_meals ?? 0),
           main_tutor_name: tutors.find(t => t.is_main)?.first_name ? `${tutors.find(t => t.is_main)?.first_name} ${tutors.find(t => t.is_main)?.last_name}` : undefined,
           main_tutor_phone: tutors.find(t => t.is_main)?.phone,
-          tutors
+          tutors,
+          possiede_tessera: item.possiede_tessera !== undefined ? Boolean(item.possiede_tessera) : false,
+          numero_tessera_arci: item.numero_tessera_arci || '',
+          anno_tessera_arci: item.anno_tessera_arci || '',
+          data_scadenza_tessera: item.data_scadenza_tessera ? String(item.data_scadenza_tessera).slice(0, 10) : '',
+          card_status: item.card_status,
+          days_to_expiry: item.days_to_expiry ?? null,
+          is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta),
+          emergency_contact_name: item.emergency_contact_name || '',
+          emergency_contact_phone: item.emergency_contact_phone || '',
+          emergency_contact_relation: item.emergency_contact_relation || ''
         } as Student;
       }),
       catchError(err => {
@@ -175,7 +192,14 @@ export class ApiService {
         luogo_nascita: studentData.birth_place || '',
         residenza: studentData.residence || 'N/D',
         giorni_abbonamento: days,
-        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals
+        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals,
+        ...(studentData.possiede_tessera !== undefined ? { possiede_tessera: studentData.possiede_tessera } : {}),
+        ...(studentData.numero_tessera_arci !== undefined ? { numero_tessera_arci: studentData.numero_tessera_arci } : {}),
+        ...(studentData.anno_tessera_arci !== undefined ? { anno_tessera_arci: studentData.anno_tessera_arci } : {}),
+        ...(studentData.data_scadenza_tessera !== undefined ? { data_scadenza_tessera: studentData.data_scadenza_tessera } : {}),
+        ...(studentData.emergency_contact_name !== undefined ? { emergency_contact_name: studentData.emergency_contact_name } : {}),
+        ...(studentData.emergency_contact_phone !== undefined ? { emergency_contact_phone: studentData.emergency_contact_phone } : {}),
+        ...(studentData.emergency_contact_relation !== undefined ? { emergency_contact_relation: studentData.emergency_contact_relation } : {})
       },
       tutors: (studentData.tutors || []).map((t, idx) => ({
         first_name: t.first_name,
@@ -223,7 +247,14 @@ export class ApiService {
         luogo_nascita: studentData.birth_place || '',
         residenza: studentData.residence || 'N/D',
         giorni_abbonamento: days,
-        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals
+        pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals,
+        ...(studentData.possiede_tessera !== undefined ? { possiede_tessera: studentData.possiede_tessera } : {}),
+        ...(studentData.numero_tessera_arci !== undefined ? { numero_tessera_arci: studentData.numero_tessera_arci } : {}),
+        ...(studentData.anno_tessera_arci !== undefined ? { anno_tessera_arci: studentData.anno_tessera_arci } : {}),
+        ...(studentData.data_scadenza_tessera !== undefined ? { data_scadenza_tessera: studentData.data_scadenza_tessera } : {}),
+        ...(studentData.emergency_contact_name !== undefined ? { emergency_contact_name: studentData.emergency_contact_name } : {}),
+        ...(studentData.emergency_contact_phone !== undefined ? { emergency_contact_phone: studentData.emergency_contact_phone } : {}),
+        ...(studentData.emergency_contact_relation !== undefined ? { emergency_contact_relation: studentData.emergency_contact_relation } : {})
       },
       tutors: (studentData.tutors || []).map((t, idx) => ({
         first_name: t.first_name,

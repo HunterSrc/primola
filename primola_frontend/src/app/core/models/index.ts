@@ -32,6 +32,12 @@ export interface Student {
   numero_tessera_arci?: string | null;
   anno_tessera_arci?: string | null;
   data_scadenza_tessera?: string | null;
+  card_status?: 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'NONE';
+  days_to_expiry?: number | null;
+  is_anagrafica_incompleta?: boolean;
+  emergency_contact_name?: string;
+  emergency_contact_phone?: string;
+  emergency_contact_relation?: string;
 }
 
 export interface StudentDelegate {
@@ -48,7 +54,7 @@ export interface StudentDelegate {
   updated_at?: string;
 }
 
-export type ConsentType = 'PRIVACY' | 'USCITA_AUTONOMA' | 'FOTO_VIDEO';
+export type ConsentType = 'PHOTO_VIDEO' | 'EXITS_TRANSPORT' | 'PRIVACY';
 
 export interface StudentConsent {
   id?: string;

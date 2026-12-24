@@ -3,7 +3,17 @@ import { CommonModule } from '@angular/common';
 import { Router, RouterModule } from '@angular/router';
 import { FormBuilder, FormGroup, FormArray, ReactiveFormsModule, FormsModule, Validators } from '@angular/forms';
 import { ApiService } from '../../core/services/api.service';
-import { Student, Tutor } from '../../core/models';
+import { Student } from '../../core/models';
+import {
+  getCurrentArciSocialYear,
+  getArciExpiryDate,
+  getSelectableArciYears
+} from '../../core/utils/arci-card.util';
+import {
+  nonPlaceholderValidator,
+  tutorPhoneValidator,
+  getTutorValidationErrorMessage
+} from '../../core/utils/tutor-validation.util';
 
 @Component({
   selector: 'app-anagrafica',
@@ -124,6 +134,33 @@ import { Student, Tutor } from '../../core/models';
                 />
               </div>
             </div>
+
+            <!-- Settimana Tipo Opzionale (Lun-Ven) -->
+            <div class="pt-3 border-t border-slate-100">
+              <label class="block text-xs font-semibold text-slate-600 uppercase mb-2">Settimana Tipo Doposcuola (Opzionale)</label>
+              <div class="flex flex-wrap gap-2">
+                <label class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" formControlName="sub_lun" class="w-4 h-4 rounded text-emerald-600" />
+                  <span>Lunedì</span>
+                </label>
+                <label class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" formControlName="sub_mar" class="w-4 h-4 rounded text-emerald-600" />
+                  <span>Martedì</span>
+                </label>
+                <label class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" formControlName="sub_mer" class="w-4 h-4 rounded text-emerald-600" />
+                  <span>Mercoledì</span>
+                </label>
+                <label class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" formControlName="sub_gio" class="w-4 h-4 rounded text-emerald-600" />
+                  <span>Giovedì</span>
+                </label>
+                <label class="inline-flex items-center space-x-2 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer">
+                  <input type="checkbox" formControlName="sub_ven" class="w-4 h-4 rounded text-emerald-600" />
+                  <span>Venerdì</span>
+                </label>
+              </div>
+            </div>
           </div>
 
           <!-- Sezione 2: Allergeni e Preferenze Alimentari -->
@@ -144,21 +181,69 @@ import { Student, Tutor } from '../../core/models';
             </div>
           </div>
 
-          <!-- Sezione 3: Vaccinazioni e Note Varie -->
+          <!-- Sezione 3: Vaccinazioni, Tessera ARCI & Secondo Contatto Emergenza -->
           <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200/80 space-y-4">
             <h2 class="text-base sm:text-lg font-bold text-slate-800 flex items-center space-x-2">
               <span class="w-6 h-6 sm:w-7 sm:h-7 rounded-lg bg-sky-100 text-sky-700 flex items-center justify-center text-xs font-bold shrink-0">3</span>
-              <span>Vaccinazioni e Note Varie</span>
+              <span>Vaccinazioni, Tessera ARCI e Emergenze</span>
             </h2>
 
             <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Vaccinazioni e Altre Informazioni</label>
               <textarea
                 formControlName="vaccinations_notes"
-                rows="3"
+                rows="2"
                 placeholder="Es. Stato vaccinale, autorizzazioni o altre note utili..."
                 class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
               ></textarea>
+            </div>
+
+            <!-- Tessera ARCI -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <label class="inline-flex items-center space-x-2 text-xs font-bold text-slate-700 cursor-pointer">
+                <input type="checkbox" formControlName="possiede_tessera" class="w-4 h-4 rounded text-emerald-600" />
+                <span>Possiede Tessera ARCI</span>
+              </label>
+
+              @if (studentForm.get('possiede_tessera')?.value) {
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">Numero Tessera</label>
+                    <input type="text" formControlName="numero_tessera_arci" placeholder="Es. 123456" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm" />
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">Anno Sociale</label>
+                    <select formControlName="anno_tessera_arci" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm">
+                      @for (yr of selectableArciYears; track yr) {
+                        <option [value]="yr">{{ yr }}</option>
+                      }
+                    </select>
+                  </div>
+                  <div>
+                    <label class="block text-xs font-medium text-slate-500 mb-1">Scadenza Fissa (30/09)</label>
+                    <input type="text" [value]="formattedArciExpiry()" readonly class="w-full px-3 py-2 bg-slate-100 border border-slate-200 rounded-lg text-sm text-slate-600 font-mono cursor-not-allowed" />
+                  </div>
+                </div>
+              }
+            </div>
+
+            <!-- Secondo Contatto Emergenza -->
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+              <p class="text-xs font-bold text-slate-700 uppercase">Secondo Contatto di Emergenza (Opzionale)</p>
+              <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label class="block text-xs font-medium text-slate-500 mb-1">Nome e Cognome</label>
+                  <input type="text" formControlName="emergency_contact_name" placeholder="Es. Zia Anna" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-500 mb-1">Telefono</label>
+                  <input type="tel" formControlName="emergency_contact_phone" placeholder="+39 340..." class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm" />
+                </div>
+                <div>
+                  <label class="block text-xs font-medium text-slate-500 mb-1">Relazione</label>
+                  <input type="text" formControlName="emergency_contact_relation" placeholder="Es. Nonna / Zio" class="w-full px-3 py-2 bg-white border border-slate-300 rounded-lg text-sm" />
+                </div>
+              </div>
             </div>
           </div>
 
@@ -180,6 +265,12 @@ import { Student, Tutor } from '../../core/models';
                 <span>Aggiungi Altro Tutore</span>
               </button>
             </div>
+
+            @if (tutorValidationError()) {
+              <div class="p-3 bg-rose-50 border border-rose-200 text-rose-800 rounded-xl text-xs font-medium">
+                {{ tutorValidationError() }}
+              </div>
+            }
 
             <div formArrayName="tutors" class="space-y-4">
               @for (tutorGroup of tutors.controls; track $index; let idx = $index) {
@@ -253,14 +344,26 @@ import { Student, Tutor } from '../../core/models';
       <!-- TAB 2: LISTA ISCRITTI -->
       @if (activeTab() === 'LIST') {
         <div class="space-y-3">
-          <!-- Search box -->
-          <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs">
+          <!-- Search box & Incomplete filter -->
+          <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <input
               type="text"
               placeholder="Cerca studente per nome o cognome..."
               [(ngModel)]="searchQuery"
               class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm w-full sm:w-80 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
+
+            <button
+              type="button"
+              (click)="toggleIncompleteFilter()"
+              [class.bg-rose-50]="onlyIncomplete()"
+              [class.border-rose-300]="onlyIncomplete()"
+              [class.text-rose-700]="onlyIncomplete()"
+              class="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center space-x-2 cursor-pointer transition-colors"
+            >
+              <span>Solo anagrafiche incomplete</span>
+              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">{{ incompleteCount() }}</span>
+            </button>
           </div>
 
           <!-- VISTA MOBILE: Elenco a Card (md:hidden) -->
@@ -274,13 +377,21 @@ import { Student, Tutor } from '../../core/models';
                   <div>
                     <div class="flex items-center flex-wrap gap-1.5">
                       <h3 class="text-sm font-bold text-slate-900">{{ student.last_name }} {{ student.first_name }}</h3>
+                      @if (student.is_anagrafica_incompleta) {
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                          Anagrafica incompleta
+                        </span>
+                      }
                       @if (student.allergies_notes) {
                         <span [title]="student.allergies_notes" class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
                           Allergie / Diete
                         </span>
                       }
+                      <span [class]="'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ' + arciBadge(student).classes">
+                        {{ arciBadge(student).text }}
+                      </span>
                     </div>
-                    <p class="text-xs text-slate-500">
+                    <p class="text-xs text-slate-500 mt-0.5">
                       {{ student.school || 'Scuola non indicata' }}@if (student.class_section) { • {{ student.class_section }}}
                     </p>
                   </div>
@@ -350,13 +461,21 @@ import { Student, Tutor } from '../../core/models';
                       title="Clicca sulla riga per modificare lo studente"
                     >
                       <td class="py-4 px-6 font-semibold text-slate-800">
-                        <div class="flex items-center space-x-2">
+                        <div class="flex items-center flex-wrap gap-1.5">
                           <span class="group-hover:text-emerald-700 transition-colors">{{ student.last_name }} {{ student.first_name }}</span>
+                          @if (student.is_anagrafica_incompleta) {
+                            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-rose-100 text-rose-800 border border-rose-200">
+                              Anagrafica incompleta
+                            </span>
+                          }
                           @if (student.allergies_notes) {
                             <span [title]="student.allergies_notes" class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-100 text-amber-800 border border-amber-200">
                               Allergie / Diete
                             </span>
                           }
+                          <span [class]="'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ' + arciBadge(student).classes">
+                            {{ arciBadge(student).text }}
+                          </span>
                         </div>
                       </td>
                       <td class="py-4 px-6 text-slate-500 text-xs">
@@ -412,7 +531,12 @@ export class AnagraficaComponent implements OnInit {
   readonly students = signal<Student[]>([]);
   readonly isSubmitting = signal<boolean>(false);
   readonly successMessage = signal<string | null>(null);
+  readonly onlyIncomplete = signal<boolean>(false);
+  readonly tutorValidationError = signal<string | null>(null);
+  readonly selectableArciYears = getSelectableArciYears();
   searchQuery = '';
+
+  private readonly defaultArciYear = getCurrentArciSocialYear();
 
   studentForm: FormGroup = this.fb.group({
     first_name: ['', Validators.required],
@@ -428,8 +552,22 @@ export class AnagraficaComponent implements OnInit {
     sub_gio: [false],
     sub_ven: [false],
     weekly_meals: [0],
+    emergency_contact_name: [''],
+    emergency_contact_phone: [''],
+    emergency_contact_relation: [''],
+    possiede_tessera: [false],
+    numero_tessera_arci: [''],
+    anno_tessera_arci: [this.defaultArciYear],
+    data_scadenza_tessera: [getArciExpiryDate(this.defaultArciYear)],
     tutors: this.fb.array([])
   });
+
+  constructor() {
+    this.studentForm.get('anno_tessera_arci')?.valueChanges.subscribe(year => {
+      const resolved = getArciExpiryDate(year || this.defaultArciYear);
+      this.studentForm.get('data_scadenza_tessera')?.setValue(resolved, { emitEvent: false });
+    });
+  }
 
   get tutors(): FormArray {
     return this.studentForm.get('tutors') as FormArray;
@@ -442,9 +580,9 @@ export class AnagraficaComponent implements OnInit {
 
   addTutor(isMain: boolean = false): void {
     const tutorGroup = this.fb.group({
-      first_name: ['', Validators.required],
-      last_name: ['', Validators.required],
-      phone: ['', Validators.required],
+      first_name: ['', [Validators.required, nonPlaceholderValidator()]],
+      last_name: ['', [Validators.required, nonPlaceholderValidator()]],
+      phone: ['', [Validators.required, tutorPhoneValidator()]],
       email: ['', Validators.email],
       relationship: ['Genitore'],
       is_main: [isMain]
@@ -464,10 +602,44 @@ export class AnagraficaComponent implements OnInit {
     this.router.navigate(['/anagrafica', studentId, 'edit']);
   }
 
+  incompleteCount(): number {
+    return this.students().filter(s => Boolean(s.is_anagrafica_incompleta)).length;
+  }
+
+  toggleIncompleteFilter(): void {
+    this.onlyIncomplete.update(v => !v);
+  }
+
+  formattedArciExpiry(): string {
+    const iso = String(this.studentForm.get('data_scadenza_tessera')?.value || '');
+    const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso);
+    return m ? `${m[3]}/${m[2]}/${m[1]}` : '30/09';
+  }
+
+  arciBadge(student: Student): { text: string; classes: string } {
+    if (student.card_status === 'VALID') {
+      return { text: 'ARCI Attiva', classes: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+    }
+    if (student.card_status === 'EXPIRING_SOON') {
+      return { text: 'ARCI in scadenza', classes: 'bg-amber-100 text-amber-800 border-amber-200' };
+    }
+    if (student.card_status === 'EXPIRED') {
+      return { text: 'ARCI Scaduta', classes: 'bg-rose-100 text-rose-800 border-rose-200' };
+    }
+    if (student.possiede_tessera) {
+      return { text: 'ARCI', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+    }
+    return { text: 'Senza Tessera ARCI', classes: 'bg-slate-100 text-slate-600 border-slate-200' };
+  }
+
   filteredStudents(): Student[] {
+    let list = this.students();
+    if (this.onlyIncomplete()) {
+      list = list.filter(s => Boolean(s.is_anagrafica_incompleta));
+    }
     const q = this.searchQuery.toLowerCase().trim();
-    if (!q) return this.students();
-    return this.students().filter(s =>
+    if (!q) return list;
+    return list.filter(s =>
       s.first_name.toLowerCase().includes(q) ||
       s.last_name.toLowerCase().includes(q) ||
       (s.school && s.school.toLowerCase().includes(q)) ||
@@ -476,9 +648,29 @@ export class AnagraficaComponent implements OnInit {
   }
 
   onSubmit(): void {
+    const tutorErr = getTutorValidationErrorMessage(
+      this.tutors.controls.map(ctrl => ({
+        first_name: ctrl.get('first_name')?.value,
+        last_name: ctrl.get('last_name')?.value,
+        phone: ctrl.get('phone')?.value,
+        emailInvalid: Boolean(ctrl.get('email')?.invalid)
+      }))
+    );
+    if (tutorErr) {
+      this.tutorValidationError.set(tutorErr);
+      return;
+    }
+    this.tutorValidationError.set(null);
+
     if (this.studentForm.invalid) return;
     this.isSubmitting.set(true);
-    const formValue = { ...this.studentForm.value, weekly_meals: 0 };
+
+    const anno = this.studentForm.get('anno_tessera_arci')?.value || this.defaultArciYear;
+    const formValue = {
+      ...this.studentForm.value,
+      weekly_meals: 0,
+      data_scadenza_tessera: getArciExpiryDate(anno)
+    };
 
     this.api.createStudent(formValue).subscribe({
       next: created => {
@@ -490,7 +682,10 @@ export class AnagraficaComponent implements OnInit {
           sub_mer: false,
           sub_gio: false,
           sub_ven: false,
-          weekly_meals: 0
+          weekly_meals: 0,
+          possiede_tessera: false,
+          anno_tessera_arci: this.defaultArciYear,
+          data_scadenza_tessera: getArciExpiryDate(this.defaultArciYear)
         });
         this.tutors.clear();
         this.addTutor(true);
