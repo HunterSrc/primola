@@ -23,14 +23,38 @@ describe('attendanceRepository unit tests', () => {
 
   describe('getExpectedStudents', () => {
     it('should query students registered in attendances (INNER JOIN) for the given date', async () => {
-      const mockRows = [{ student_id: 1, first_name: 'Leo', canteen_used: false, already_registered: true }];
-      db.query = jest.fn().mockResolvedValueOnce({ rows: mockRows });
+      const mockRows = [{
+        student_id: 1,
+        first_name: 'Leo',
+        last_name: 'Bianchi',
+        scuola: 'Rodari',
+        giorni_abbonamento: [],
+        status: 'PLANNED',
+        is_present: false,
+        canteen_used: false,
+        notes: '',
+        already_registered: true
+      }];
+      db.query = jest.fn()
+        .mockResolvedValueOnce({ rows: mockRows })
+        .mockResolvedValueOnce({ rows: [] }) // delegates
+        .mockResolvedValueOnce({ rows: [] }) // monthly presences
+        .mockResolvedValueOnce({ rows: [] }); // monthly covered days
 
       const result = await attendanceRepository.getExpectedStudents('2026-10-22');
 
-      expect(result).toEqual(mockRows);
-      expect(db.query).toHaveBeenCalledTimes(1);
-      expect(db.query).toHaveBeenCalledWith(expect.stringContaining('INNER JOIN attendances a'), ['2026-10-22']);
+      expect(result.length).toBe(1);
+      expect(result[0]).toEqual(expect.objectContaining({
+        student_id: 1,
+        first_name: 'Leo',
+        status: 'PLANNED',
+        is_present: false,
+        canteen_used: false,
+        already_registered: true,
+        package_alert_state: 'OK'
+      }));
+      expect(db.query).toHaveBeenCalledTimes(4);
+      expect(db.query).toHaveBeenNthCalledWith(1, expect.stringContaining('INNER JOIN attendances a'), ['2026-10-22']);
     });
 
     it('should throw if query fails', async () => {

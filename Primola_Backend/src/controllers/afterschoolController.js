@@ -2,6 +2,7 @@ const afterschoolRepository = require('../repositories/afterschoolRepository');
 const userRepository = require('../repositories/userRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 const { getItalianHoliday, isItalianHoliday } = require('../utils/holidays');
+const { getUserGroups } = require('../middlewares/authMiddleware');
 
 /**
  * Controller per la commessa speciale dopo scuola.
@@ -93,16 +94,20 @@ class AfterschoolController {
   }
 
   /**
-   * GET /api/afterschool/week-summary?startDate=YYYY-MM-DD
+   * GET /api/afterschool/week-summary?startDate=YYYY-MM-DD (o start_date=YYYY-MM-DD)
    * Accessibile a ADMIN, OFFICE e TEACHER.
-   * Restituisce la settimana lavorativa Lun-Ven con turni dei teacher e studenti attesi + mensa.
+   * Restituisce la settimana lavorativa Lun-Ven con turni dei teacher, studenti attesi,
+   * conteggi 3-stati e missing_teacher_warning. Per TEACHER, i giorni off-shift nascondono i dettagli dei minori.
    */
   async getWeekSummary(req, res) {
     try {
-      const { startDate } = req.query;
+      const startDate = req.query.startDate || req.query.start_date;
       if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
         return sendError(res, 400, "Parametro 'startDate' mancante o non valido (YYYY-MM-DD).");
       }
+
+      const userGroups = getUserGroups(req.user);
+      const isTeacherOnly = userGroups.length > 0 && !userGroups.includes('ADMIN') && !userGroups.includes('OFFICE') && userGroups.includes('TEACHER');
 
       // Calcola il lunedì della settimana
       const d = new Date(startDate + 'T00:00:00Z');
@@ -125,7 +130,11 @@ class AfterschoolController {
           students: [],
           total_teacher_hours: 0,
           expected_students_count: 0,
-          meals_count: 0
+          present_count: 0,
+          absent_count: 0,
+          unconfirmed_count: 0,
+          meals_count: 0,
+          missing_teacher_warning: false
         });
       }
 
@@ -180,24 +189,44 @@ class AfterschoolController {
         day.total_teacher_hours = Number(day.shifts.reduce((acc, sh) => acc + (sh.hours || 0), 0).toFixed(2));
 
         const students = await afterschoolRepository.getStudentsForDate(day.date);
-        let mappedStudents = students.map(st => ({
-          student_id: st.student_id,
-          first_name: st.first_name,
-          last_name: st.last_name,
-          school: st.scuola || '',
-          is_present: !!st.is_present,
-          has_meal: !!st.canteen_used,
-          canteen_used: !!st.canteen_used,
-          already_registered: !!st.already_registered
-        }));
+        let mappedStudents = students.map(st => {
+          const status = ['PLANNED', 'PRESENT', 'ABSENT'].includes(st.status)
+            ? st.status
+            : (st.is_present ? 'PRESENT' : 'PLANNED');
+          const isPresent = status === 'PRESENT';
+          const canteenUsed = isPresent ? !!st.canteen_used : false;
+          return {
+            student_id: st.student_id,
+            first_name: st.first_name,
+            last_name: st.last_name,
+            school: st.scuola || '',
+            status,
+            is_present: isPresent,
+            has_meal: canteenUsed,
+            canteen_used: canteenUsed,
+            already_registered: !!st.already_registered
+          };
+        });
 
         if (day.closure || isItalianHoliday(day.date)) {
           mappedStudents = mappedStudents.filter(st => st.already_registered === true);
         }
 
-        day.students = mappedStudents;
-        day.expected_students_count = day.students.length;
-        day.meals_count = day.students.filter(st => st.has_meal).length;
+        day.expected_students_count = mappedStudents.length;
+        day.present_count = mappedStudents.filter(st => st.status === 'PRESENT').length;
+        day.absent_count = mappedStudents.filter(st => st.status === 'ABSENT').length;
+        day.unconfirmed_count = mappedStudents.filter(st => st.status === 'PLANNED').length;
+        day.meals_count = mappedStudents.filter(st => st.canteen_used).length;
+        day.missing_teacher_warning = mappedStudents.length > 0 && day.shifts.length === 0;
+
+        if (isTeacherOnly) {
+          const hasShift = day.shifts.some(sh => String(sh.user_id) === String(req.user?.id));
+          day.has_shift = hasShift;
+          day.students = hasShift ? mappedStudents : [];
+        } else {
+          day.has_shift = true;
+          day.students = mappedStudents;
+        }
       }
 
       return sendSuccess(res, 200, {
@@ -490,11 +519,11 @@ class AfterschoolController {
   /**
    * POST /api/afterschool/copy-previous-students
    * Copia gli studenti previsti (attendances) dalla settimana precedente
-   * Payload: { weekStartDate: 'YYYY-MM-DD' }
+   * Payload: { weekStartDate: 'YYYY-MM-DD' } (o { week_start: 'YYYY-MM-DD' })
    */
   async copyPreviousStudents(req, res) {
     try {
-      const { weekStartDate } = req.body;
+      const weekStartDate = req.body.weekStartDate || req.body.week_start;
       if (!weekStartDate || !/^\d{4}-\d{2}-\d{2}$/.test(weekStartDate)) {
         return sendError(res, 400, "Campo 'weekStartDate' obbligatorio nel formato YYYY-MM-DD.");
       }
@@ -504,6 +533,26 @@ class AfterschoolController {
     } catch (error) {
       console.error('Errore in copyPreviousStudents:', error);
       return sendError(res, 500, 'Errore durante la copia degli studenti dalla settimana precedente.');
+    }
+  }
+
+  /**
+   * POST /api/afterschool/populate-typical-week
+   * Popola la settimana target a partire dalla settimana tipo (students.giorni_abbonamento)
+   * Payload: { week_start: 'YYYY-MM-DD' } (o { weekStartDate: 'YYYY-MM-DD' })
+   */
+  async populateTypicalWeek(req, res) {
+    try {
+      const weekStart = req.body.week_start || req.body.weekStartDate;
+      if (!weekStart || !/^\d{4}-\d{2}-\d{2}$/.test(weekStart)) {
+        return sendError(res, 400, "Campo 'week_start' obbligatorio nel formato YYYY-MM-DD.");
+      }
+
+      const result = await afterschoolRepository.populateTypicalWeekStudents(weekStart);
+      return sendSuccess(res, 200, result);
+    } catch (error) {
+      console.error('Errore in populateTypicalWeek:', error);
+      return sendError(res, 500, 'Errore durante il popolamento della settimana tipo.');
     }
   }
 

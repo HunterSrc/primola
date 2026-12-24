@@ -274,7 +274,7 @@ describe('Payments & Student Monthly Tariffs API Tests', () => {
       .get('/api/attendances/expected?date=2026-12-15')
       .set('Authorization', `Bearer ${adminToken}`);
     expect(expDec15.status).toBe(200);
-    expect(expDec15.body.data.map(s => s.student_id)).not.toContain(chiaraId);
+    expect(expDec15.body.data.records.map(s => s.student_id)).not.toContain(chiaraId);
 
     const week3Res = await request(app)
       .get('/api/afterschool/week-summary?startDate=2026-12-14')

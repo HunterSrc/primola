@@ -148,6 +148,7 @@ describe('API Integration Endpoints', () => {
     });
 
     it('should return 200 with attendances list', async () => {
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(true);
       attendanceRepository.getExpectedStudents.mockResolvedValue([{ student_id: 1 }]);
       const res = await request(app)
         .get('/api/attendances/expected?date=2026-10-22')
@@ -155,13 +156,16 @@ describe('API Integration Endpoints', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
-      expect(res.body.data.length).toBe(1);
+      expect(res.body.data.has_shift).toBe(true);
+      expect(res.body.data.records.length).toBe(1);
     });
   });
 
   describe('POST /api/attendances/bulk', () => {
     it('should return 200 on successful bulk upsert', async () => {
       const records = [{ student_id: 1, is_present: true, date: '2026-10-22' }];
+      attendanceRepository.hasTeacherShiftOnDate.mockResolvedValue(true);
+      attendanceRepository.getExpectedStudents.mockResolvedValue([{ student_id: 1, status: 'PLANNED' }]);
       attendanceRepository.bulkUpsertAttendances.mockResolvedValue(records);
 
       const res = await request(app)
