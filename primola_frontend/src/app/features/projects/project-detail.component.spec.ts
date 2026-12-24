@@ -329,7 +329,7 @@ describe('ProjectDetailComponent', () => {
     // Manual close
     mockApiService.closeProject.mockReturnValue(of({ id: 'p1', is_manually_closed: true, is_concluded: true }));
     component.toggleManualClose();
-    expect(mockApiService.closeProject).toHaveBeenCalledWith('p1', true);
+    expect(mockApiService.closeProject).toHaveBeenCalledWith('p1', { is_manually_closed: true });
     expect(component.projectStatusLabel()).toBe('Concluso');
 
     // Add & delete expense

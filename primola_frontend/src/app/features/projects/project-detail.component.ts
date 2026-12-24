@@ -976,7 +976,7 @@ export class ProjectDetailComponent implements OnInit {
     if (!id || !p) return;
     const nextClosed = !Boolean(p.is_manually_closed);
     this.togglingClose.set(true);
-    this.apiService.closeProject(id, nextClosed).subscribe({
+    this.apiService.closeProject(id, { is_manually_closed: nextClosed }).subscribe({
       next: (updated) => {
         this.togglingClose.set(false);
         this.projectData.set({ ...p, ...updated });
