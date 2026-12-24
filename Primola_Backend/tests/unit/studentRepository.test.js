@@ -28,7 +28,7 @@ describe('studentRepository unit tests', () => {
 
       const result = await studentRepository.getStudentsWithTutors();
 
-      expect(result).toEqual(mockStudents);
+      expect(result[0]).toMatchObject(mockStudents[0]);
     });
 
     it('should throw if query fails', async () => {
@@ -101,7 +101,7 @@ describe('studentRepository unit tests', () => {
 
       const firstInsertCall = mockClient.query.mock.calls[1];
       expect(firstInsertCall[0]).toContain('classe, allergeni_note, vaccinazioni_note');
-      expect(firstInsertCall[1].slice(8)).toEqual(['3A', 'Arachidi', 'In regola']);
+      expect(firstInsertCall[1].slice(8, 11)).toEqual(['3A', 'Arachidi', 'In regola']);
 
       await studentRepository.createStudentWithTutors({
         first_name: 'Marco',
@@ -112,7 +112,7 @@ describe('studentRepository unit tests', () => {
       }, []);
 
       const secondInsertCall = mockClient.query.mock.calls[4];
-      expect(secondInsertCall[1].slice(8)).toEqual(['2B', 'Lattosio', 'Completa']);
+      expect(secondInsertCall[1].slice(8, 11)).toEqual(['2B', 'Lattosio', 'Completa']);
     });
 
     it('should rollback transaction if student insertion fails', async () => {
@@ -228,7 +228,8 @@ describe('studentRepository unit tests', () => {
       expect(firstUpdateCall[0]).toContain('classe = COALESCE($9, classe)');
       expect(firstUpdateCall[0]).toContain('allergeni_note = COALESCE($10, allergeni_note)');
       expect(firstUpdateCall[0]).toContain('vaccinazioni_note = COALESCE($11, vaccinazioni_note)');
-      expect(firstUpdateCall[1].slice(8)).toEqual(['4C', 'Glutine', 'Aggiornate', 's1']);
+      expect(firstUpdateCall[1].slice(8, 11)).toEqual(['4C', 'Glutine', 'Aggiornate']);
+      expect(firstUpdateCall[1][firstUpdateCall[1].length - 1]).toBe('s1');
 
       await studentRepository.updateStudentWithTutors('s1', {
         class_section: '5A',
@@ -237,7 +238,8 @@ describe('studentRepository unit tests', () => {
       }, null);
 
       const secondUpdateCall = mockClient.query.mock.calls[4];
-      expect(secondUpdateCall[1].slice(8)).toEqual(['5A', 'Nessuna', 'OK', 's1']);
+      expect(secondUpdateCall[1].slice(8, 11)).toEqual(['5A', 'Nessuna', 'OK']);
+      expect(secondUpdateCall[1][secondUpdateCall[1].length - 1]).toBe('s1');
     });
 
     it('should rollback transaction if error occurs during update', async () => {

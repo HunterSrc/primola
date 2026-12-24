@@ -75,7 +75,7 @@ describe('API Integration Endpoints', () => {
     it('should allow ADMIN or STAFF to register student', async () => {
       const payload = {
         student: { first_name: 'Mario', last_name: 'Rossi' },
-        tutors: [{ first_name: 'P', last_name: 'R', phone: '123' }]
+        tutors: [{ first_name: 'Paolo', last_name: 'Rossi', phone: '333123456' }]
       };
       studentRepository.createStudentWithTutors.mockResolvedValue({ id: 5, ...payload.student });
 
@@ -115,8 +115,7 @@ describe('API Integration Endpoints', () => {
   describe('PUT /api/students/:id', () => {
     it('should return 200 when student updated', async () => {
       const payload = {
-        student: { first_name: 'Mario Modificato', last_name: 'Rossi' },
-        tutors: []
+        student: { first_name: 'Mario Modificato', last_name: 'Rossi' }
       };
       studentRepository.updateStudentWithTutors.mockResolvedValue({ student: { id: 's1', ...payload.student }, tutors: [] });
 

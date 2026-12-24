@@ -58,7 +58,7 @@ describe('studentController unit tests', () => {
 
     it('should return 201 with created student on valid payload', async () => {
       const studentPayload = { first_name: 'Luca', last_name: 'Verdi' };
-      const tutorsPayload = [{ first_name: 'Mario', last_name: 'Verdi', phone: '+39 123' }];
+      const tutorsPayload = [{ first_name: 'Mario', last_name: 'Verdi', phone: '+39 333 123456' }];
       mockReq.body = { student: studentPayload, tutors: tutorsPayload };
 
       const created = { id: 10, ...studentPayload };
@@ -75,7 +75,10 @@ describe('studentController unit tests', () => {
     });
 
     it('should call next(err) if repository rejects', async () => {
-      mockReq.body = { student: { first_name: 'A', last_name: 'B' } };
+      mockReq.body = {
+        student: { first_name: 'A', last_name: 'B' },
+        tutors: [{ first_name: 'T', last_name: 'B', phone: '333123456' }]
+      };
       const err = new Error('Constraint Violation');
       studentRepository.createStudentWithTutors.mockRejectedValue(err);
 
@@ -155,7 +158,7 @@ describe('studentController unit tests', () => {
       mockReq.params = { id: '1' };
       mockReq.body = {
         student: { first_name: 'Mario', last_name: 'Rossi' },
-        tutors: [{ first_name: 'G', last_name: 'R', phone: '123' }]
+        tutors: [{ first_name: 'G', last_name: 'R', phone: '333123456' }]
       };
       const updatedData = { student: { id: '1', nome: 'Mario' }, tutors: [] };
       studentRepository.updateStudentWithTutors.mockResolvedValue(updatedData);

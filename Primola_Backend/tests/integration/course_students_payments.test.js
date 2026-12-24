@@ -91,10 +91,11 @@ describe('Course Students, Enrollments, Installments & Financial Report Integrat
           indirizzo_residenza: 'Via Roma 1',
           citta_residenza: 'Bologna',
           possiede_tessera: true,
-          data_scadenza_tessera: offsetDate(90)
+          anno_tessera_arci: '2030/2031'
         });
       expect(validRes.status).toBe(201);
       expect(validRes.body.data.card_status).toBe('VALIDA');
+      expect(validRes.body.data.data_scadenza_tessera).toBe('2031-09-30');
       expect(validRes.body.data.days_to_expiry).toBeGreaterThan(30);
       expect(validRes.body.data.data_nascita).toBe('1995-03-14');
       studentValidId = validRes.body.data.id;
@@ -108,13 +109,21 @@ describe('Course Students, Enrollments, Installments & Financial Report Integrat
           email: 'luca@example.com',
           telefono: '+39 333 2222222',
           possiede_tessera: true,
-          data_scadenza_tessera: offsetDate(15)
+          anno_tessera_arci: '2030/2031'
         });
       expect(expiringRes.status).toBe(201);
-      expect(expiringRes.body.data.card_status).toBe('IN_SCADENZA');
-      expect(expiringRes.body.data.days_to_expiry).toBeGreaterThanOrEqual(0);
-      expect(expiringRes.body.data.days_to_expiry).toBeLessThanOrEqual(30);
       studentExpiringId = expiringRes.body.data.id;
+      // Set an expiring-soon date in DB to verify IN_SCADENZA status & summary count
+      await db.query('UPDATE course_students SET data_scadenza_tessera = $1 WHERE id = $2', [
+        offsetDate(15),
+        studentExpiringId
+      ]);
+      const expiringCheck = await request(app)
+        .get(`/api/course-students/${studentExpiringId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(expiringCheck.body.data.card_status).toBe('IN_SCADENZA');
+      expect(expiringCheck.body.data.days_to_expiry).toBeGreaterThanOrEqual(0);
+      expect(expiringCheck.body.data.days_to_expiry).toBeLessThanOrEqual(30);
 
       const expiredRes = await request(app)
         .post('/api/course-students')
@@ -123,10 +132,11 @@ describe('Course Students, Enrollments, Installments & Financial Report Integrat
           nome: 'Marco',
           cognome: 'Scaduto',
           possiede_tessera: true,
-          data_scadenza_tessera: offsetDate(-5)
+          anno_tessera_arci: '2020/2021'
         });
       expect(expiredRes.status).toBe(201);
       expect(expiredRes.body.data.card_status).toBe('SCADUTA');
+      expect(expiredRes.body.data.data_scadenza_tessera).toBe('2021-09-30');
       expect(expiredRes.body.data.days_to_expiry).toBeLessThan(0);
       studentExpiredId = expiredRes.body.data.id;
 
@@ -150,11 +160,12 @@ describe('Course Students, Enrollments, Installments & Financial Report Integrat
           nome: 'Giulia',
           cognome: 'SenzaScadenza',
           possiede_tessera: true,
+          anno_tessera_arci: '2030/2031',
           data_scadenza_tessera: null
         });
       expect(validNoDateRes.status).toBe(201);
       expect(validNoDateRes.body.data.card_status).toBe('VALIDA');
-      expect(validNoDateRes.body.data.days_to_expiry).toBeNull();
+      expect(validNoDateRes.body.data.data_scadenza_tessera).toBe('2031-09-30');
       studentValidNoDateId = validNoDateRes.body.data.id;
     });
 
@@ -194,7 +205,7 @@ describe('Course Students, Enrollments, Installments & Financial Report Integrat
         .send({
           citta_residenza: 'Modena',
           possiede_tessera: true,
-          data_scadenza_tessera: offsetDate(60)
+          anno_tessera_arci: '2030/2031'
         });
       expect(res.status).toBe(200);
       expect(res.body.data.citta_residenza).toBe('Modena');
