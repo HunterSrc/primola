@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { FinancialMonthlyReport } from '../../core/models';
+import { getSelectableYears } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-admin-dashboard',
@@ -334,7 +335,7 @@ export class AdminDashboardComponent implements OnInit {
     { value: 12, name: 'Dicembre' }
   ];
 
-  readonly yearsList = [2024, 2025, 2026, 2027, 2028];
+  readonly yearsList = getSelectableYears();
 
   ngOnInit(): void {
     this.loadFinancialReport();

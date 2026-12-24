@@ -25,7 +25,7 @@ describe('AttendanceDashboardComponent', () => {
   beforeEach(() => {
     mockApi = {
       getStudents: vi.fn().mockReturnValue(of(mockStudents)),
-      getExpectedAttendances: vi.fn().mockReturnValue(of(mockRecords)),
+      getExpectedAttendances: vi.fn().mockReturnValue(of({ has_shift: true, records: mockRecords })),
       saveAttendancesBulk: vi.fn().mockReturnValue(of({ count: 2 })),
       deleteAttendance: vi.fn().mockReturnValue(of({ success: true }))
     };

@@ -7,6 +7,7 @@ import {
   StudentMonthlyBilling,
   AfterschoolPackage
 } from '../../core/models';
+import { getSelectableYears } from '../../core/utils/date.util';
 
 @Component({
   selector: 'app-payments-dashboard',
@@ -606,7 +607,7 @@ export class PaymentsDashboardComponent implements OnInit {
     { value: 12, name: 'Dicembre' }
   ];
 
-  readonly yearsList = [2024, 2025, 2026, 2027, 2028];
+  readonly yearsList = getSelectableYears();
 
   billingData = signal<MonthlyBillingSummary | null>(null);
   availablePackages = signal<AfterschoolPackage[]>([]);

@@ -446,7 +446,7 @@ export class AttendanceDashboardComponent implements OnInit {
 
   loadData(): void {
     this.api.getExpectedAttendances(this.selectedDate()).subscribe(data => {
-      this.records.set(data);
+      this.records.set(data.records);
     });
   }
 

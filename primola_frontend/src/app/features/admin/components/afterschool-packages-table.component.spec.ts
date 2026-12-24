@@ -239,7 +239,6 @@ describe('AfterschoolPackagesTableComponent', () => {
 
     // API error with message
     component.newPackageForm.valid_from = '2026-11-01';
-    component.newPackageForm.code = '  CODE1  ';
     component.newPackageForm.notes = '  Nota pacchetto  ';
     mockApi.createAfterschoolPackage.mockReturnValue(throwError(() => ({ error: { error: 'Codice pacchetto già esistente' } })));
     component.submitNewPackage();
@@ -251,7 +250,7 @@ describe('AfterschoolPackagesTableComponent', () => {
     component.submitNewPackage();
     expect(component.alertMessage()).toBe('Errore nella creazione del pacchetto');
 
-    // Success with code and notes trimmed
+    // Success with notes trimmed
     mockApi.createAfterschoolPackage.mockReturnValue(of({ id: 'pkg-new' }));
     const loadSpy = vi.spyOn(component, 'loadPackages');
     component.submitNewPackage();
@@ -261,7 +260,6 @@ describe('AfterschoolPackagesTableComponent', () => {
     expect(loadSpy).toHaveBeenCalled();
     expect(mockApi.createAfterschoolPackage).toHaveBeenCalledWith({
       name: 'Pacchetto Custom',
-      code: 'CODE1',
       monthly_days: 5,
       price: 50,
       valid_from: '2026-11-01',
@@ -269,11 +267,10 @@ describe('AfterschoolPackagesTableComponent', () => {
       notes: 'Nota pacchetto'
     });
 
-    // Success with empty code and notes (evaluates || null branch)
+    // Success with empty notes (evaluates || null branch)
     component.openNewPackageModal();
     component.newPackageForm = {
       name: 'Pacchetto Senza Note',
-      code: '   ',
       monthly_days: 2,
       price: 30,
       valid_from: '2026-11-01',
@@ -282,7 +279,6 @@ describe('AfterschoolPackagesTableComponent', () => {
     component.submitNewPackage();
     expect(mockApi.createAfterschoolPackage).toHaveBeenCalledWith({
       name: 'Pacchetto Senza Note',
-      code: null,
       monthly_days: 2,
       price: 30,
       valid_from: '2026-11-01',
@@ -337,5 +333,28 @@ describe('AfterschoolPackagesTableComponent', () => {
     expect(component.alertMessage()).toBe('Third Message Overwritten');
 
     vi.useRealTimers();
+  });
+
+  it('should not render internal package codes (VOID_EXTRA, 1_DAY_WEEK, ONE_OFF) in the DOM', () => {
+    const fixture = TestBed.createComponent(AfterschoolPackagesTableComponent);
+    mockApi.getAfterschoolPackages.mockReturnValue(of([
+      { id: 'p1', name: '1 Giorno a settimana', code: '1_DAY_WEEK', monthly_days: 4, current_price: 40, is_active: true },
+      { id: 'p2', name: 'Giornata Singola', code: 'ONE_OFF', monthly_days: 1, current_price: 15, is_active: true },
+      { id: 'p3', name: 'Extra Vuoto', code: 'VOID_EXTRA', monthly_days: 0, current_price: 0, is_active: true }
+    ]));
+
+    fixture.detectChanges();
+
+    const text = fixture.nativeElement.textContent || '';
+    expect(text).toContain('1 Giorno a settimana');
+    expect(text).not.toContain('VOID_EXTRA');
+    expect(text).not.toContain('1_DAY_WEEK');
+    expect(text).not.toContain('ONE_OFF');
+
+    // Creation modal should also not expose a code input
+    fixture.componentInstance.openNewPackageModal();
+    fixture.detectChanges();
+    const modalText = fixture.nativeElement.textContent || '';
+    expect(modalText).not.toContain('Codice Univoco');
   });
 });

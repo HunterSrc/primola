@@ -45,7 +45,7 @@ export class AuthService {
 
   // Segna Presenze RBAC
   readonly canManageAttendanceStudents = computed(() => this.isAdmin() || this.isOffice());
-  readonly canManageAttendanceMeals = computed(() => this.isAdmin() || this.isOffice());
+  readonly canManageAttendanceMeals = computed(() => this.isAdmin() || this.isOffice() || this.isTeacher());
   readonly canManageAttendanceExcuses = computed(() => this.isAdmin() || this.isOffice());
 
   constructor(

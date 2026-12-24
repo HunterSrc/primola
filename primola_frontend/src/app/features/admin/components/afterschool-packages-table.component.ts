@@ -75,9 +75,6 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
                 <td class="px-4 py-3.5 font-medium text-slate-900">
                   <div *ngIf="editingPackageId() !== pkg.id">
                     <span class="font-semibold text-slate-800">{{ pkg.name }}</span>
-                    <span *ngIf="pkg.code" class="ml-2 text-xs font-mono text-slate-400 bg-slate-100 px-1.5 py-0.5 rounded">
-                      {{ pkg.code }}
-                    </span>
                   </div>
                   <div *ngIf="editingPackageId() === pkg.id" class="space-y-1">
                     <input
@@ -321,31 +318,17 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
               />
             </div>
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">
-                  Giorni Mensili Inclusi *
-                </label>
-                <input
-                  type="number"
-                  min="0"
-                  [(ngModel)]="newPackageForm.monthly_days"
-                  class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
-                  placeholder="es. 10"
-                />
-              </div>
-
-              <div>
-                <label class="block text-xs font-semibold text-slate-700 mb-1">
-                  Codice Univoco (opzionale)
-                </label>
-                <input
-                  type="text"
-                  [(ngModel)]="newPackageForm.code"
-                  class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
-                  placeholder="es. CUSTOM_PKG"
-                />
-              </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-700 mb-1">
+                Giorni Mensili Inclusi *
+              </label>
+              <input
+                type="number"
+                min="0"
+                [(ngModel)]="newPackageForm.monthly_days"
+                class="w-full px-3 py-2 text-sm rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
+                placeholder="es. 10"
+              />
             </div>
 
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -489,7 +472,6 @@ export class AfterschoolPackagesTableComponent implements OnInit {
   showNewPackageModal = signal<boolean>(false);
   newPackageForm = {
     name: '',
-    code: '',
     monthly_days: 4,
     price: 50,
     valid_from: new Date().toISOString().split('T')[0],
@@ -645,7 +627,6 @@ export class AfterschoolPackagesTableComponent implements OnInit {
   openNewPackageModal(): void {
     this.newPackageForm = {
       name: '',
-      code: '',
       monthly_days: 4,
       price: 50,
       valid_from: new Date().toISOString().split('T')[0],
@@ -677,7 +658,6 @@ export class AfterschoolPackagesTableComponent implements OnInit {
     this.isSubmitting.set(true);
     this.api.createAfterschoolPackage({
       name: this.newPackageForm.name.trim(),
-      code: this.newPackageForm.code.trim() || null,
       monthly_days: Number(this.newPackageForm.monthly_days),
       price: Number(this.newPackageForm.price),
       valid_from: this.newPackageForm.valid_from,
