@@ -34,8 +34,10 @@ services:
       PORT: 3000
       DATABASE_URL: postgresql://${POSTGRES_USER:-postgres}:${POSTGRES_PASSWORD:-primola_secure_pwd}@primola_postgres:5432/${POSTGRES_DB:-primola}
       JWT_SECRET: ${JWT_SECRET:-primola_super_jwt_secret_prod_key_2026}
+      UPLOADS_DIR: /app/uploads
     volumes:
       - ./Primola_Backend/src:/app/src:ro
+      - primola_uploads:/app/uploads
     networks:
       - primola_network
 
@@ -48,7 +50,7 @@ services:
     depends_on:
       - primola_backend
     ports:
-      - "${PRIMOLA_WEB_PORT:-8082}:80"
+      - "127.0.0.1:${PRIMOLA_WEB_PORT:-8082}:80"
     volumes:
       - ./primola_frontend/dist/primola_frontend/browser:/usr/share/nginx/html:ro
       - ./primola_frontend/nginx.conf:/etc/nginx/conf.d/default.conf:ro
@@ -58,6 +60,8 @@ services:
 volumes:
   primola_pgdata:
     name: primola_pgdata
+  primola_uploads:
+    name: primola_uploads
 
 networks:
   primola_network:
