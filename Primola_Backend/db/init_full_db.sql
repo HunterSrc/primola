@@ -667,3 +667,181 @@ END $$;
 -- vera libreria come bcrypt su Node.js (in questo dump metto degli hash fittizi per l'esempio)
 
 ;
+
+-- MIGRATION: 015_add_course_students_and_installments.sql
+-- ==============================================================================
+CREATE TABLE IF NOT EXISTS course_students (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  nome VARCHAR(100) NOT NULL,
+  cognome VARCHAR(100) NOT NULL,
+  email VARCHAR(150),
+  telefono VARCHAR(50),
+  data_nascita DATE,
+  luogo_nascita VARCHAR(150),
+  indirizzo_residenza VARCHAR(255),
+  citta_residenza VARCHAR(120),
+  possiede_tessera BOOLEAN NOT NULL DEFAULT FALSE,
+  data_scadenza_tessera DATE,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS course_enrollments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_student_id UUID NOT NULL REFERENCES course_students(id) ON DELETE CASCADE,
+  project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  total_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  installments_count SMALLINT NOT NULL DEFAULT 1,
+  enrolled_at DATE NOT NULL DEFAULT CURRENT_DATE,
+  notes TEXT,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(course_student_id, project_id)
+);
+
+CREATE TABLE IF NOT EXISTS course_installments (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  enrollment_id UUID NOT NULL REFERENCES course_enrollments(id) ON DELETE CASCADE,
+  installment_number SMALLINT NOT NULL,
+  amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+  status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+  paid_at DATE,
+  payment_method VARCHAR(50),
+  notes TEXT,
+  created_at TIMESTAMP DEFAULT NOW(),
+  updated_at TIMESTAMP DEFAULT NOW(),
+  UNIQUE(enrollment_id, installment_number)
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_enrollments_student ON course_enrollments(course_student_id);
+CREATE INDEX IF NOT EXISTS idx_course_enrollments_project ON course_enrollments(project_id);
+CREATE INDEX IF NOT EXISTS idx_course_installments_enrollment ON course_installments(enrollment_id);
+CREATE INDEX IF NOT EXISTS idx_course_installments_paid_at ON course_installments(paid_at);
+
+-- MIGRATION: 016_payments_cash_and_course_accounting.sql
+-- ==============================================================================
+ALTER TABLE student_monthly_tariffs
+    ADD COLUMN IF NOT EXISTS is_paid BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS paid_at DATE;
+
+ALTER TABLE course_installments
+    ADD COLUMN IF NOT EXISTS receipt_reference VARCHAR(120);
+
+ALTER TABLE projects
+    ADD COLUMN IF NOT EXISTS is_manually_closed BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS closed_at DATE;
+
+CREATE TABLE IF NOT EXISTS afterschool_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    payment_date DATE NOT NULL,
+    payment_method VARCHAR(30) NOT NULL,
+    receipt_reference VARCHAR(120),
+    total_amount NUMERIC(10,2) NOT NULL CHECK (total_amount > 0),
+    notes TEXT DEFAULT '',
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_afterschool_payments_date ON afterschool_payments(payment_date);
+CREATE INDEX IF NOT EXISTS idx_afterschool_payments_student ON afterschool_payments(student_id);
+
+CREATE TABLE IF NOT EXISTS afterschool_payment_allocations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    payment_id UUID NOT NULL REFERENCES afterschool_payments(id) ON DELETE CASCADE,
+    allocation_type VARCHAR(20) NOT NULL CHECK (allocation_type IN ('PACKAGE', 'EXTRA', 'MEALS')),
+    tariff_id UUID REFERENCES student_monthly_tariffs(id) ON DELETE SET NULL,
+    ref_year SMALLINT NOT NULL,
+    ref_month SMALLINT NOT NULL,
+    amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_afterschool_payment_alloc_payment ON afterschool_payment_allocations(payment_id);
+CREATE INDEX IF NOT EXISTS idx_afterschool_payment_alloc_period ON afterschool_payment_allocations(ref_year, ref_month);
+
+CREATE TABLE IF NOT EXISTS course_expenses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    expense_date DATE NOT NULL,
+    category VARCHAR(30) NOT NULL DEFAULT 'MATERIALI' CHECK (category IN ('MATERIALI', 'ALTRO')),
+    amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    description TEXT DEFAULT '',
+    receipt_reference VARCHAR(120),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_expenses_project ON course_expenses(project_id);
+CREATE INDEX IF NOT EXISTS idx_course_expenses_date ON course_expenses(expense_date);
+
+CREATE TABLE IF NOT EXISTS course_teacher_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    payment_date DATE NOT NULL,
+    amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    payment_method VARCHAR(30) NOT NULL,
+    receipt_reference VARCHAR(120),
+    notes TEXT DEFAULT '',
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_course_teacher_payments_project ON course_teacher_payments(project_id);
+CREATE INDEX IF NOT EXISTS idx_course_teacher_payments_user ON course_teacher_payments(user_id);
+
+-- MIGRATION: 017_student_minors_data_and_attendance_status.sql
+-- ==============================================================================
+ALTER TABLE students
+    ADD COLUMN IF NOT EXISTS possiede_tessera BOOLEAN NOT NULL DEFAULT false,
+    ADD COLUMN IF NOT EXISTS numero_tessera_arci VARCHAR(50) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS anno_tessera_arci VARCHAR(20) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS data_scadenza_tessera DATE,
+    ADD COLUMN IF NOT EXISTS emergency_contact_name VARCHAR(150) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS emergency_contact_phone VARCHAR(50) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS emergency_contact_relation VARCHAR(100) DEFAULT '';
+
+ALTER TABLE course_students
+    ADD COLUMN IF NOT EXISTS numero_tessera_arci VARCHAR(50) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS anno_tessera_arci VARCHAR(20) DEFAULT '';
+
+CREATE TABLE IF NOT EXISTS student_pickup_delegates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    nome VARCHAR(100) NOT NULL,
+    cognome VARCHAR(100) NOT NULL,
+    relazione VARCHAR(100) DEFAULT '',
+    telefono VARCHAR(50) DEFAULT '',
+    documento_tipo VARCHAR(50) DEFAULT '',
+    documento_numero VARCHAR(80) NOT NULL,
+    note TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_pickup_delegates_student ON student_pickup_delegates(student_id);
+
+CREATE TABLE IF NOT EXISTS student_consents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    consent_type VARCHAR(30) NOT NULL CHECK (consent_type IN ('PHOTO_VIDEO', 'EXITS_TRANSPORT', 'PRIVACY')),
+    is_signed BOOLEAN NOT NULL DEFAULT false,
+    signed_date DATE,
+    file_path VARCHAR(500),
+    file_original_name VARCHAR(255),
+    notes TEXT DEFAULT '',
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW(),
+    UNIQUE(student_id, consent_type)
+);
+
+CREATE INDEX IF NOT EXISTS idx_student_consents_student ON student_consents(student_id);
+
+ALTER TABLE attendances
+    ADD COLUMN IF NOT EXISTS status VARCHAR(20) NOT NULL DEFAULT 'PLANNED' CHECK (status IN ('PLANNED', 'PRESENT', 'ABSENT'));
+
+CREATE INDEX IF NOT EXISTS idx_attendances_status ON attendances(status);

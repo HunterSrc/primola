@@ -51,6 +51,13 @@ CREATE TABLE students (
     classe VARCHAR(50) DEFAULT '',
     allergeni_note TEXT DEFAULT '',
     vaccinazioni_note TEXT DEFAULT '',
+    possiede_tessera BOOLEAN NOT NULL DEFAULT false,
+    numero_tessera_arci VARCHAR(50) DEFAULT '',
+    anno_tessera_arci VARCHAR(20) DEFAULT '',
+    data_scadenza_tessera DATE,
+    emergency_contact_name VARCHAR(150) DEFAULT '',
+    emergency_contact_phone VARCHAR(50) DEFAULT '',
+    emergency_contact_relation VARCHAR(100) DEFAULT '',
     -- 1=Lunedì, 2=Martedì ... 7=Domenica. Si usa smallint per ottimizzazione
     giorni_abbonamento SMALLINT[] NOT NULL DEFAULT '{}',
     giorni_mensa SMALLINT[] NOT NULL DEFAULT '{}',
@@ -105,6 +112,7 @@ CREATE TABLE attendances (
     student_id UUID NOT NULL,
     date DATE NOT NULL,
     is_present BOOLEAN NOT NULL DEFAULT FALSE,
+    status VARCHAR(20) NOT NULL DEFAULT 'PLANNED' CHECK (status IN ('PLANNED', 'PRESENT', 'ABSENT')),
     canteen_used BOOLEAN NOT NULL DEFAULT FALSE,
     notes TEXT DEFAULT '',
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -280,6 +288,8 @@ CREATE TABLE IF NOT EXISTS student_monthly_tariffs (
     covered_days INTEGER NOT NULL DEFAULT 0,
     scheduled_weekdays SMALLINT[] NOT NULL DEFAULT '{}',
     start_date DATE NOT NULL DEFAULT CURRENT_DATE,
+    is_paid BOOLEAN NOT NULL DEFAULT false,
+    paid_at DATE,
     assigned_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     notes TEXT,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
@@ -321,5 +331,195 @@ BEFORE UPDATE ON student_monthly_settlements
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX IF NOT EXISTS idx_student_monthly_settlements_period ON student_monthly_settlements(year, month);
+
+-- ==========================================
+-- TABELLE: projects, course_students, course_enrollments, course_installments
+-- ==========================================
+CREATE TABLE IF NOT EXISTS projects (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title VARCHAR(200) NOT NULL,
+    type VARCHAR(50) DEFAULT 'CORSO',
+    enrollment_fee NUMERIC(10, 2) DEFAULT 0.00,
+    max_enrolled INTEGER DEFAULT 0,
+    actual_enrolled INTEGER DEFAULT 0,
+    start_date DATE,
+    end_date DATE,
+    description TEXT,
+    location VARCHAR(200),
+    is_manually_closed BOOLEAN NOT NULL DEFAULT false,
+    closed_at DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS course_students (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    nome VARCHAR(100) NOT NULL,
+    cognome VARCHAR(100) NOT NULL,
+    email VARCHAR(150),
+    telefono VARCHAR(50),
+    data_nascita DATE,
+    luogo_nascita VARCHAR(150),
+    indirizzo_residenza VARCHAR(255),
+    citta_residenza VARCHAR(120),
+    possiede_tessera BOOLEAN NOT NULL DEFAULT FALSE,
+    numero_tessera_arci VARCHAR(50) DEFAULT '',
+    anno_tessera_arci VARCHAR(20) DEFAULT '',
+    data_scadenza_tessera DATE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS course_enrollments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_student_id UUID NOT NULL REFERENCES course_students(id) ON DELETE CASCADE,
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    total_amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    installments_count SMALLINT NOT NULL DEFAULT 1,
+    enrolled_at DATE NOT NULL DEFAULT CURRENT_DATE,
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(course_student_id, project_id)
+);
+
+CREATE TABLE IF NOT EXISTS course_installments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    enrollment_id UUID NOT NULL REFERENCES course_enrollments(id) ON DELETE CASCADE,
+    installment_number SMALLINT NOT NULL,
+    amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
+    status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
+    paid_at DATE,
+    payment_method VARCHAR(50),
+    receipt_reference VARCHAR(120),
+    notes TEXT,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(enrollment_id, installment_number)
+);
+
+-- ==========================================
+-- TABELLE: afterschool_payments & afterschool_payment_allocations (016)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS afterschool_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    payment_date DATE NOT NULL,
+    payment_method VARCHAR(30) NOT NULL,
+    receipt_reference VARCHAR(120),
+    total_amount NUMERIC(10,2) NOT NULL CHECK (total_amount > 0),
+    notes TEXT DEFAULT '',
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TRIGGER tg_afterschool_payments_updated_at
+BEFORE UPDATE ON afterschool_payments
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_afterschool_payments_date ON afterschool_payments(payment_date);
+CREATE INDEX IF NOT EXISTS idx_afterschool_payments_student ON afterschool_payments(student_id);
+
+CREATE TABLE IF NOT EXISTS afterschool_payment_allocations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    payment_id UUID NOT NULL REFERENCES afterschool_payments(id) ON DELETE CASCADE,
+    allocation_type VARCHAR(20) NOT NULL CHECK (allocation_type IN ('PACKAGE', 'EXTRA', 'MEALS')),
+    tariff_id UUID REFERENCES student_monthly_tariffs(id) ON DELETE SET NULL,
+    ref_year SMALLINT NOT NULL,
+    ref_month SMALLINT NOT NULL,
+    amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_afterschool_payment_alloc_payment ON afterschool_payment_allocations(payment_id);
+CREATE INDEX IF NOT EXISTS idx_afterschool_payment_alloc_period ON afterschool_payment_allocations(ref_year, ref_month);
+
+-- ==========================================
+-- TABELLE: course_expenses & course_teacher_payments (016)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS course_expenses (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    expense_date DATE NOT NULL,
+    category VARCHAR(30) NOT NULL DEFAULT 'MATERIALI' CHECK (category IN ('MATERIALI', 'ALTRO')),
+    amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    description TEXT DEFAULT '',
+    receipt_reference VARCHAR(120),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TRIGGER tg_course_expenses_updated_at
+BEFORE UPDATE ON course_expenses
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_course_expenses_project ON course_expenses(project_id);
+CREATE INDEX IF NOT EXISTS idx_course_expenses_date ON course_expenses(expense_date);
+
+CREATE TABLE IF NOT EXISTS course_teacher_payments (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+    user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    payment_date DATE NOT NULL,
+    amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+    payment_method VARCHAR(30) NOT NULL,
+    receipt_reference VARCHAR(120),
+    notes TEXT DEFAULT '',
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TRIGGER tg_course_teacher_payments_updated_at
+BEFORE UPDATE ON course_teacher_payments
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_course_teacher_payments_project ON course_teacher_payments(project_id);
+CREATE INDEX IF NOT EXISTS idx_course_teacher_payments_user ON course_teacher_payments(user_id);
+
+-- ==========================================
+-- TABELLE: student_pickup_delegates & student_consents (017)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS student_pickup_delegates (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    nome VARCHAR(100) NOT NULL,
+    cognome VARCHAR(100) NOT NULL,
+    relazione VARCHAR(100) DEFAULT '',
+    telefono VARCHAR(50) DEFAULT '',
+    documento_tipo VARCHAR(50) DEFAULT '',
+    documento_numero VARCHAR(80) NOT NULL,
+    note TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TRIGGER tg_student_pickup_delegates_updated_at
+BEFORE UPDATE ON student_pickup_delegates
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_student_pickup_delegates_student ON student_pickup_delegates(student_id);
+
+CREATE TABLE IF NOT EXISTS student_consents (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+    consent_type VARCHAR(30) NOT NULL CHECK (consent_type IN ('PHOTO_VIDEO', 'EXITS_TRANSPORT', 'PRIVACY')),
+    is_signed BOOLEAN NOT NULL DEFAULT false,
+    signed_date DATE,
+    file_path VARCHAR(500),
+    file_original_name VARCHAR(255),
+    notes TEXT DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE(student_id, consent_type)
+);
+
+CREATE TRIGGER tg_student_consents_updated_at
+BEFORE UPDATE ON student_consents
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_student_consents_student ON student_consents(student_id);
 
 

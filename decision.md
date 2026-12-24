@@ -5,23 +5,28 @@
 
 ---
 
-## Indice Riepilogativo (D1–D13)
+## Indice Riepilogativo (D1–D18)
 
 | ID | Titolo | Ambito Principale | Stato |
 |---|---|---|---|
 | **D1** | Appello Giornaliero & Pre-caricamento Attesi | Backend Attendances + Frontend `/dashboard` | Approvata (agg. D13) |
 | **D2** | Fonte Unica Copertura Giorni Mensili | Pagamenti `/payments` + Report Mensile Admin | Approvata |
 | **D3** | Unificazione Listino Tariffe Doposcuola | `afterschool_packages` + `system_settings` | Approvata |
-| **D4** | Bilancio Economico Mensile — Previsto vs Incassato vs Pending | Report Finanziario `/admin/dashboard` | Approvata (agg. D13) |
+| **D4** | Bilancio Economico Mensile — Previsto vs Incassato vs Pending | Report Finanziario `/admin/dashboard` | Approvata (agg. D13, D14) |
 | **D5** | Chiusure Straordinarie & Festività Nazionali | Calendario, Appello, Reportistica | Approvata |
-| **D6a** | Permessi `TEACHER` su Appello | RBAC Backend & Frontend `/dashboard` | Approvata |
+| **D6a** | Permessi `TEACHER` su Appello | RBAC Backend & Frontend `/dashboard` | Approvata (agg. D18) |
 | **D6b** | Permessi `OFFICE` su Chiusure Straordinarie | RBAC Backend & Frontend `/afterschool-calendar` | Approvata |
 | **D7** | Mensa Cumulativa a Consuntivo | Appello, Anagrafica, Calendario, Report | Approvata |
 | **D8** | Menu Reportistica | Sidebar Navigation & Access Guards | Approvata |
 | **D9** | Turni Doposcuola solo per gruppo `TEACHER` | Calendario Doposcuola & Assegnazioni | Approvata |
 | **D10** | Backup Preventivo Automatico e Tutela Utenti | Database, Deploy & Script di Migrazione | Approvata |
 | **D11** | Pianificazione Giorni Settimanali Mensili nei Pagamenti Doposcuola & Decorrenza da Data Pagamento | Pagamenti `/payments`, Anagrafica, Calendario, Appello, Report | Superata parz. da D13 |
-| **D13** | Semplificazione Pagamenti (Solo Pacchetto), Copia Settimanale Calendario & Mobile Experience | Pagamenti `/payments`, Calendario `/afterschool-calendar`, Appello `/dashboard`, Report | Approvata |
+| **D13** | Semplificazione Pagamenti (Solo Pacchetto), Copia Settimanale Calendario & Mobile Experience | Pagamenti `/payments`, Calendario `/afterschool-calendar`, Appello `/dashboard`, Report | Approvata (agg. D18) |
+| **D14** | Contabilità Doposcuola per Cassa & Registro Incassi | Pagamenti `/payments`, `afterschool_payments`, Report Finanziario | Approvata |
+| **D15** | Corsi: Stato Concluso, Spese, Pagamenti Docenti & Bilancio per Corso | `/projects`, `course_expenses`, `course_teacher_payments`, Report Admin | Approvata |
+| **D16** | Tessera ARCI Fissa 30/09, Codici Interni & Anni Dinamici | Anagrafica Doposcuola & Corsi, Pacchetti, Selettori Anno | Approvata |
+| **D17** | Anagrafica Minori, Deleghe al Ritiro & Consensi PDF | `students`, `student_pickup_delegates`, `student_consents` | Approvata |
+| **D18** | Presenze a 3 Stati, Settimana Tipo & Vista Docente Ridotta | `attendances.status`, Calendario, Appello & Privacy Minori | Approvata |
 
 ---
 
@@ -77,6 +82,8 @@
 
 ## D4 — Bilancio Economico Mensile — Previsto vs Incassato vs Pending
 
+> **Nota di Aggiornamento (D14)**: Il calcolo di `actual` (Incassato), `expected` (Maturato) e `pending` (Da Incassare) nel Report Finanziario Mensile passa al principio **per cassa** basato su `afterschool_payments` e `afterschool_payment_allocations`, separando i KPI mensili del Doposcuola dal bilancio cumulativo dei Corsi (rif. **D14** e **D15**).
+
 ### Decisione
 Nel Report Finanziario Mensile (`GET /api/reports/financial-monthly?year=YYYY&month=MM`) e nella scheda *"Bilancio Economico"* di `/admin/dashboard` (oggetto `doposcuola.revenues`), le tre componenti economiche sono calcolate come segue (**aggiornato da D11 e D13**):
 
@@ -115,6 +122,7 @@ Nel Report Finanziario Mensile (`GET /api/reports/financial-monthly?year=YYYY&mo
 ## D6 — Permessi Operativi RBAC (D6a & D6b)
 
 ### D6a — Permessi `TEACHER` su Appello
+> **Nota di Aggiornamento (D18)**: A partire dalla v3.3, l'utente solo `TEACHER` può aggiornare sia `status` (`PLANNED`/`PRESENT`/`ABSENT`) sia **`canteen_used` (Pasto Sì/No)** sugli studenti già previsti nel giorno, ma **esclusivamente** nelle date in cui ha un turno assegnato in `teacher_shifts` (rif. **D18**).
 - Gli utenti appartenenti esclusivamente al gruppo `TEACHER` (senza `ADMIN` né `OFFICE`) possono **unicamente** modificare lo stato di presenza `is_present` (**Presente / Assente**) sugli studenti già elencati nell'appello del giorno.
 - Le operazioni su **`canteen_used` (Mensa)** e l'**aggiunta o rimozione** di studenti nella lista giornaliera sono strettamente riservate ai ruoli **`OFFICE` e `ADMIN`**.
 - Lato backend: `attendanceController.bulkUpsert` filtra gli aggiornamenti ai soli studenti già attesi/registrati per la data e preserva il valore esistente di `canteen_used` quando il chiamante è solo `TEACHER`; `DELETE /api/attendances/:date/:studentId` richiede `requireRole(['ADMIN', 'OFFICE'])`.
@@ -217,6 +225,8 @@ Il menu a tendina per la selezione dell'insegnante nei turni doposcuola in `/aft
 
 ## D13 — Semplificazione Pagamenti (Solo Pacchetto), Copia Settimanale Calendario & Mobile Experience
 
+> **Nota di Aggiornamento (D18)**: Alla funzione *"Copia Alunni (Settimana Precedente)"* viene affiancato il popolamento da **Settimana Tipo** (`POST /api/afterschool/populate-typical-week` basato su `students.giorni_abbonamento`), e i record copiati/popolati utilizzano lo stato iniziale `status = 'PLANNED'` (rif. **D18**).
+
 ### Decisione
 1. **Semplificazione Pagamenti (`/payments`, `student_monthly_tariffs`)**:
    - Vengono **rimossi** dalla UI di `/payments` e dai flussi di assegnazione/lettura (`POST /api/payments/assign-tariff`, `GET /api/payments/monthly`) i campi di previsione settimanale (`scheduled_weekdays`, `start_date`) e l'avviso non bloccante di incongruenza calendario.
@@ -238,4 +248,90 @@ Il menu a tendina per la selezione dell'insegnante nei turni doposcuola in `/aft
 ### Riferimenti Tecnici
 - Backend: `Primola_Backend/src/controllers/paymentController.js`, `repositories/paymentRepository.js`, `repositories/afterschoolRepository.js`, `controllers/afterschoolController.js`, `routes/afterschool.js`, `repositories/attendanceRepository.js`, `controllers/reportController.js`.
 - Frontend: `primola_frontend/src/app/features/payments/payments-dashboard.component.ts`, `features/afterschool/afterschool-calendar.component.ts`, `core/services/api.service.ts`, `core/models/payment.model.ts`.
+
+---
+
+## D14 — Contabilità Doposcuola per Cassa & Registro Incassi (agg. D4)
+
+### Decisione
+1. **Registro Movimenti di Cassa (`afterschool_payments` & `afterschool_payment_allocations`)**:
+   - L'assegnazione di un pacchetto mensile (`student_monthly_tariffs`) registra il pattuito (`amount_paid`, `covered_days`) ma nasce con `is_paid = false`, `paid_at = NULL`.
+   - Ogni incasso effettivo viene registrato tramite `POST /api/payments/collect` in `afterschool_payments` (`payment_date`, `payment_method` obbligatorio tra `CONTANTI | POS | BONIFICO`, `receipt_reference` opzionale, `total_amount`) e dettagliato per singole voci intere in `afterschool_payment_allocations` (`allocation_type`: `'PACKAGE' | 'EXTRA' | 'MEALS'`, `tariff_id`, `ref_year`, `ref_month`, `amount`).
+   - Lo storno di un incasso (`DELETE /api/payments/movements/:paymentId`, ruoli `ADMIN`, `OFFICE`) elimina in transazione il movimento e le relative allocazioni, ripristinando `is_paid = false` / `paid_at = NULL` sui pacchetti collegati e risincronizzando `student_monthly_settlements`.
+   - **Backfill storico (migrazione `016`)**: i record pre-esistenti in `student_monthly_tariffs` e `student_monthly_settlements` (`extra_paid = true` / `meals_paid = true`) vengono migrati con `payment_method = 'STORICO'` e `notes = 'Migrazione storico pre-v3.3'`.
+2. **Saldo Inizio Mese & Arretrati Pregressi**:
+   - Nella vista del mese `(Y, M)`, il saldo aperto (`opening_balance`) include i pacchetti non pagati del mese `M` più tutti gli arretrati pregressi aperti di mesi `< (Y, M)` (pacchetti `is_paid = false`, residui `EXTRA` e residui `MEALS` calcolati come `maturato - allocato`).
+3. **Bilancio Mensile Doposcuola per Cassa (`GET /api/reports/financial-monthly`)**:
+   - Le 4 KPI card superiori di `/admin/dashboard` espongono **esclusivamente il Doposcuola del mese selezionato (per cassa)**: *Entrate Incassate (Cassa)* (`SUM(afterschool_payments.total_amount)` per `payment_date` nel mese), *Uscite (Cassa)* (`afterschool_expenses` + turni `teacher_shifts` svolti con `shift_date <= oggi`), *Margine Netto Doposcuola*, *Pasti Confermati* (`status = 'PRESENT' AND canteen_used = true`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/016_payments_cash_and_course_accounting.sql`, `afterschool_payments`, `afterschool_payment_allocations`, `student_monthly_tariffs.(is_paid, paid_at)`.
+- Backend: `paymentRepository.js`, `paymentController.js`, `reportController.js`.
+
+---
+
+## D15 — Corsi: Stato Concluso, Spese, Pagamenti Docenti & Bilancio per Corso
+
+### Decisione
+1. **Stato Corso Concluso**:
+   - `projects` include `is_manually_closed BOOLEAN NOT NULL DEFAULT false` e `closed_at DATE`.
+   - Regola unica: `is_concluded = (is_manually_closed === true) || (end_date !== null && end_date < todayStr)` (confronto stretto `< todayStr`).
+   - Endpoint `PATCH /api/projects/:id/close` (`ADMIN`, `OFFICE`) per chiusura manuale o riapertura.
+2. **Spese Corso & Pagamenti Docenti**:
+   - `course_expenses` (`category`: `'MATERIALI' | 'ALTRO'`, `expense_date`, `amount`, `description`, `receipt_reference`).
+   - `course_teacher_payments` (`user_id`, `payment_date`, `amount`, `payment_method` obbligatorio tra `CONTANTI | POS | BONIFICO`, `receipt_reference`, `notes`).
+   - `course_installments` include `receipt_reference` e richiede metodo di pagamento obbligatorio (`CONTANTI`, `POS`, `BONIFICO`) sui nuovi incassi rata / "Salda Tutto".
+3. **Bilancio per Singolo Corso**:
+   - Esposto in `GET /api/projects/:id/balance` e `GET /api/reports/courses-balance` (`ADMIN` per il riepilogo economico consolidato; `OFFICE` può registrare spese e pagamenti docente nella scheda corso `/projects/:id`).
+   - Quote incassate (`PAID`), rimanenze da incassare (`PENDING`), spese materiali/altro, compenso docente pattuito vs pagato effettivo, saldo finale corso (`quote_incassate - (spese + pagamenti_docenti)`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/016_payments_cash_and_course_accounting.sql`, `projects`, `course_expenses`, `course_teacher_payments`, `course_installments.receipt_reference`.
+
+---
+
+## D16 — Tessera ARCI Fissa 30/09, Codici Interni & Anni Dinamici
+
+### Decisione
+1. **Regola Tessera ARCI (`src/utils/arciCard.js` + `core/utils/arci-card.util.ts`)**:
+   - Anno sociale dal **1° ottobre** al **30 settembre** successivo: se `mese(D) >= 10`, anno sociale `YYYY/(YYYY+1)` e scadenza `(YYYY+1)-09-30`; se `mese(D) <= 9`, anno sociale `(YYYY-1)/YYYY` e scadenza `YYYY-09-30`.
+   - Dato `anno_tessera_arci` (`"2026/2027"` o `"2026"`), il backend calcola e impone sempre il `30/09` corrispondente, applicato sia a `students` sia a `course_students`.
+2. **Codici Interni Pacchetti**: rimossi badge e input `code` dalla UI di gestione pacchetti (`AfterschoolPackagesTableComponent`); il backend genera/gestisce `code` internamente se omesso.
+3. **Selettori Anno Dinamici**: utility condivisa `getSelectableYears(startYear = 2024, futureOffset = 2)` in tutti i componenti frontend con selettore anno.
+
+---
+
+## D17 — Anagrafica Minori, Deleghe al Ritiro & Consensi PDF
+
+### Decisione
+1. **Dati Minori & Contatto Emergenza (`students`, `student_pickup_delegates`, `student_consents`)**:
+   - `students` estesa con tessera ARCI (`possiede_tessera`, `numero_tessera_arci`, `anno_tessera_arci`, `data_scadenza_tessera`) e contatto emergenza (`emergency_contact_name`, `emergency_contact_phone`, `emergency_contact_relation`).
+   - La colonna `students.giorni_abbonamento` è riutilizzata come **Settimana tipo opzionale** (`1..5`), previo azzeramento storico (`UPDATE students SET giorni_abbonamento = '{}';` in migrazione `017`).
+   - `student_pickup_delegates`: persone autorizzate al ritiro con numero documento obbligatorio (`documento_numero`).
+   - `student_consents`: consensi (`'PHOTO_VIDEO' | 'EXITS_TRANSPORT' | 'PRIVACY'`) con stato firma, data e riferimento PDF su volume Docker (`UPLOADS_DIR/consents`, max `10 MB`, magic bytes `%PDF-`, streaming protetto da JWT).
+2. **Validazione Tutore & Bonifica Anagrafiche**:
+   - `POST /api/students` e `PUT /api/students/:id` richiedono almeno un tutore valido (rifiutati segnaposto storici `n/d`, `nn`, `nessun tutore`, `-`, telefoni `< 6` cifre).
+   - `GET /api/students` espone `is_anagrafica_incompleta` per consentire la bonifica in `/anagrafica`; deleghe e consensi PDF hanno endpoint autonomi (`/api/students/:id/delegates`, `/api/students/:id/consents`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/017_student_minors_data_and_attendance_status.sql`.
+
+---
+
+## D18 — Presenze a 3 Stati, Settimana Tipo & Vista Docente Ridotta (agg. D6a, D13)
+
+### Decisione
+1. **Tre Stati su `attendances.status`**:
+   - Colonna `status VARCHAR(20) NOT NULL DEFAULT 'PLANNED' CHECK (status IN ('PLANNED', 'PRESENT', 'ABSENT'))`.
+   - Backfill in migrazione `017`: `is_present = true -> 'PRESENT'`, `is_present = false AND date < CURRENT_DATE -> 'ABSENT'`, `is_present = false AND date >= CURRENT_DATE -> 'PLANNED'`.
+   - Invarianti: `is_present` sincronizzato a `(status === 'PRESENT')`; quando `status !== 'PRESENT'`, `canteen_used` forzato a `false`; report, mensa e giorni extra contano esclusivamente `status = 'PRESENT'`.
+2. **Aggiornamento D6a — Vista Docente Ridotta & Privacy Minori**:
+   - Un utente solo `TEACHER` può confermare sia `status` (`PLANNED`/`PRESENT`/`ABSENT`) sia `canteen_used` sugli studenti già previsti, ma **solo** nelle date in cui ha un turno assegnato in `teacher_shifts` (`has_shift: true`); senza turno `GET /api/attendances/expected` restituisce `{ has_shift: false, records: [] }` e `POST /api/attendances/bulk` risponde `403`.
+   - La vista docente include allergeni, deleghe al ritiro, contatto emergenza, tutore principale e `package_alert_state` (`'OVER_PACKAGE'` se `covered_days_month > 0 && days_present_month > covered_days_month`; `'NO_PACKAGE'` nascosto ai `TEACHER`), senza alcun importo in Euro.
+3. **Calendario Settimanale & Settimana Tipo**:
+   - `GET /api/afterschool/week-summary` aggiunge `missing_teacher_warning` e `unconfirmed_count`.
+   - `POST /api/afterschool/populate-typical-week` (`ADMIN`, `OFFICE`) popola i giorni Lun–Ven da `students.giorni_abbonamento` saltando festività e `closure_days`, con `status = 'PLANNED'`, `canteen_used = false`, restituendo `inserted_count` e `package_warnings[]`.
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/017_student_minors_data_and_attendance_status.sql`.
 

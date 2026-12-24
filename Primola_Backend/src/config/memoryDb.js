@@ -65,7 +65,14 @@ function createMemoryPostgres() {
       classe VARCHAR(50) DEFAULT '',
       allergeni_note TEXT DEFAULT '',
       vaccinazioni_note TEXT DEFAULT '',
-      giorni_abbonamento INTEGER[] DEFAULT '{1,2,3,4,5}',
+      possiede_tessera BOOLEAN NOT NULL DEFAULT false,
+      numero_tessera_arci VARCHAR(50) DEFAULT '',
+      anno_tessera_arci VARCHAR(20) DEFAULT '',
+      data_scadenza_tessera DATE,
+      emergency_contact_name VARCHAR(150) DEFAULT '',
+      emergency_contact_phone VARCHAR(50) DEFAULT '',
+      emergency_contact_relation VARCHAR(100) DEFAULT '',
+      giorni_abbonamento INTEGER[] DEFAULT '{}',
       giorni_mensa INTEGER[] DEFAULT '{1,2,3,4,5}',
       pasti_settimanali INTEGER DEFAULT 0,
       created_at TIMESTAMP DEFAULT NOW(),
@@ -91,6 +98,7 @@ function createMemoryPostgres() {
       student_id UUID REFERENCES students(id) ON DELETE CASCADE,
       date DATE NOT NULL,
       is_present BOOLEAN DEFAULT FALSE,
+      status VARCHAR(20) NOT NULL DEFAULT 'PLANNED' CHECK (status IN ('PLANNED', 'PRESENT', 'ABSENT')),
       canteen_used BOOLEAN DEFAULT FALSE,
       notes TEXT DEFAULT '',
       created_at TIMESTAMP DEFAULT NOW(),
@@ -149,6 +157,8 @@ function createMemoryPostgres() {
       end_date DATE,
       description TEXT,
       location VARCHAR(200),
+      is_manually_closed BOOLEAN NOT NULL DEFAULT false,
+      closed_at DATE,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
     );
@@ -204,6 +214,8 @@ function createMemoryPostgres() {
       covered_days INTEGER NOT NULL DEFAULT 0,
       scheduled_weekdays INTEGER[] NOT NULL DEFAULT '{}',
       start_date DATE NOT NULL DEFAULT CURRENT_DATE,
+      is_paid BOOLEAN NOT NULL DEFAULT false,
+      paid_at DATE,
       assigned_at TIMESTAMP DEFAULT NOW(),
       notes TEXT,
       created_at TIMESTAMP DEFAULT NOW(),
@@ -293,6 +305,8 @@ function createMemoryPostgres() {
       indirizzo_residenza VARCHAR(255),
       citta_residenza VARCHAR(120),
       possiede_tessera BOOLEAN NOT NULL DEFAULT FALSE,
+      numero_tessera_arci VARCHAR(50) DEFAULT '',
+      anno_tessera_arci VARCHAR(20) DEFAULT '',
       data_scadenza_tessera DATE,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
@@ -319,10 +333,90 @@ function createMemoryPostgres() {
       status VARCHAR(20) NOT NULL DEFAULT 'PENDING',
       paid_at DATE,
       payment_method VARCHAR(50),
+      receipt_reference VARCHAR(120),
       notes TEXT,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW(),
       UNIQUE(enrollment_id, installment_number)
+    );
+
+    CREATE TABLE IF NOT EXISTS afterschool_payments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      payment_date DATE NOT NULL,
+      payment_method VARCHAR(30) NOT NULL,
+      receipt_reference VARCHAR(120),
+      total_amount NUMERIC(10,2) NOT NULL CHECK (total_amount > 0),
+      notes TEXT DEFAULT '',
+      created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS afterschool_payment_allocations (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      payment_id UUID NOT NULL REFERENCES afterschool_payments(id) ON DELETE CASCADE,
+      allocation_type VARCHAR(20) NOT NULL CHECK (allocation_type IN ('PACKAGE', 'EXTRA', 'MEALS')),
+      tariff_id UUID REFERENCES student_monthly_tariffs(id) ON DELETE SET NULL,
+      ref_year SMALLINT NOT NULL,
+      ref_month SMALLINT NOT NULL,
+      amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+      created_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS course_expenses (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      expense_date DATE NOT NULL,
+      category VARCHAR(30) NOT NULL DEFAULT 'MATERIALI' CHECK (category IN ('MATERIALI', 'ALTRO')),
+      amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+      description TEXT DEFAULT '',
+      receipt_reference VARCHAR(120),
+      created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS course_teacher_payments (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+      user_id UUID NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+      payment_date DATE NOT NULL,
+      amount NUMERIC(10,2) NOT NULL CHECK (amount >= 0),
+      payment_method VARCHAR(30) NOT NULL,
+      receipt_reference VARCHAR(120),
+      notes TEXT DEFAULT '',
+      created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS student_pickup_delegates (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      nome VARCHAR(100) NOT NULL,
+      cognome VARCHAR(100) NOT NULL,
+      relazione VARCHAR(100) DEFAULT '',
+      telefono VARCHAR(50) DEFAULT '',
+      documento_tipo VARCHAR(50) DEFAULT '',
+      documento_numero VARCHAR(80) NOT NULL,
+      note TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS student_consents (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      student_id UUID NOT NULL REFERENCES students(id) ON DELETE CASCADE,
+      consent_type VARCHAR(30) NOT NULL CHECK (consent_type IN ('PHOTO_VIDEO', 'EXITS_TRANSPORT', 'PRIVACY')),
+      is_signed BOOLEAN NOT NULL DEFAULT false,
+      signed_date DATE,
+      file_path VARCHAR(500),
+      file_original_name VARCHAR(255),
+      notes TEXT DEFAULT '',
+      created_at TIMESTAMP DEFAULT NOW(),
+      updated_at TIMESTAMP DEFAULT NOW(),
+      UNIQUE(student_id, consent_type)
     );
   `);
 
