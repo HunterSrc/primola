@@ -62,7 +62,9 @@ describe('PaymentsDashboardComponent', () => {
       getMonthlyBilling: vi.fn().mockReturnValue(of(sampleSummary)),
       assignTariffToStudent: vi.fn(),
       removeStudentTariff: vi.fn(),
-      settleMonthlyPayments: vi.fn()
+      settleMonthlyPayments: vi.fn(),
+      collectPayment: vi.fn(),
+      deletePaymentMovement: vi.fn()
     };
 
     TestBed.configureTestingModule({
@@ -234,5 +236,89 @@ describe('PaymentsDashboardComponent', () => {
     vi.advanceTimersByTime(4000);
     expect(component.alertMessage()).toBeNull();
     vi.useRealTimers();
+  });
+
+  it('should open unified collect modal with Saldo Inizio Mese, toggle items, validate date/method, send receipt_reference and storno movements', () => {
+    const stuWithArrears: any = {
+      student_id: 's1',
+      first_name: 'Giulia',
+      last_name: 'Neri',
+      assigned_packages: [
+        { id: 't-cur-unpaid', tariff_id: 't-cur-unpaid', package_name: 'Base', amount_paid: 80, is_paid: false, year: 2026, month: 11 },
+        { id: 't-cur-paid', tariff_id: 't-cur-paid', package_name: 'Extra', amount_paid: 40, is_paid: true, year: 2026, month: 11 }
+      ],
+      extra_days_count: 2,
+      extra_days_total: 20,
+      extra_paid: false,
+      meals_count: 3,
+      meals_total: 15,
+      meals_paid: false,
+      arrears: {
+        unpaid_packages: [
+          { id: 't-prev-unpaid', package_name: 'Base Ott', amount_paid: 80, year: 2026, month: 10 }
+        ],
+        periods: [
+          { year: 2026, month: 10, extra_days: 1, extra_residual: 10, meals_count: 2, meals_residual: 10, total_residual: 20 }
+        ],
+        total_arrears: 100
+      },
+      opening_balance: {
+        current_unpaid_packages_total: 80,
+        arrears_total: 100,
+        total_due: 180
+      },
+      movements: [
+        { id: 'mov-1', payment_date: '2026-10-05', payment_method: 'BONIFICO', receipt_reference: 'RIC-01', total_amount: 40, allocations: [] }
+      ]
+    };
+
+    component.selectedYear = 2026;
+    component.selectedMonth = 11;
+    component.openCollectModal(stuWithArrears);
+
+    expect(component.showCollectModal()).toBe(true);
+    expect(component.getOpeningBalanceTotal(stuWithArrears)).toBe(180);
+    // Unpaid tariffs (current + prior) and arrears periods pre-selected
+    expect(component.isTariffSelected('t-cur-unpaid')).toBe(true);
+    expect(component.isTariffSelected('t-prev-unpaid')).toBe(true);
+    expect(component.isTariffSelected('t-cur-paid')).toBe(false);
+    expect(component.isExtraPeriodSelected(2026, 10)).toBe(true);
+    expect(component.isMealsPeriodSelected(2026, 10)).toBe(true);
+    expect(component.getPackageStatusLabel({ is_paid: false } as any)).toBe('Da incassare');
+    expect(component.getPackageStatusLabel({ is_paid: true } as any)).toBe('Incassato');
+
+    // Toggle off one item for partial collection
+    component.toggleTariffSelection('t-prev-unpaid');
+    expect(component.isTariffSelected('t-prev-unpaid')).toBe(false);
+
+    // Requires payment_date & payment_method in ('CONTANTI'|'POS'|'BONIFICO')
+    component.collectPaymentDate = '';
+    component.submitCollectPayment();
+    expect(mockApi.collectPayment).not.toHaveBeenCalled();
+
+    component.collectPaymentDate = '2026-11-05';
+    component.collectPaymentMethod = 'POS';
+    component.collectReceiptReference = 'POS-9988';
+    mockApi.collectPayment.mockReturnValue(of({ id: 'mov-2', total_amount: 135 }));
+
+    component.submitCollectPayment();
+
+    expect(mockApi.collectPayment).toHaveBeenCalledWith(
+      expect.objectContaining({
+        student_id: 's1',
+        payment_date: '2026-11-05',
+        payment_method: 'POS',
+        receipt_reference: 'POS-9988',
+        tariff_ids: ['t-cur-unpaid']
+      })
+    );
+    expect(component.showCollectModal()).toBe(false);
+
+    // Storno movement
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mockApi.deletePaymentMovement.mockReturnValue(of({ success: true }));
+    component.stornoMovement('mov-1');
+    expect(mockApi.deletePaymentMovement).toHaveBeenCalledWith('mov-1');
+    confirmSpy.mockRestore();
   });
 });

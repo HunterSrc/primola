@@ -28,12 +28,35 @@ export interface PreviousMonthPending {
   has_pending: boolean;
 }
 
+export interface ArrearPeriod {
+  year: number;
+  month: number;
+  extra_days: number;
+  extra_residual: number;
+  meals_count: number;
+  meals_residual: number;
+  total_residual: number;
+}
+
+export interface StudentArrears {
+  unpaid_packages: AssignedTariff[];
+  periods: ArrearPeriod[];
+  total_arrears: number;
+}
+
+export interface StudentOpeningBalance {
+  current_unpaid_packages_total: number;
+  arrears_total: number;
+  total_due: number;
+}
+
 export interface StudentMonthlyBilling {
   student_id: number;
   first_name: string;
   last_name: string;
   school?: string | null;
   assigned_packages: AssignedTariff[];
+  tariffs?: AssignedTariff[];
   total_paid_packages: number;
   total_covered_days: number;
   days_present: number;
@@ -50,6 +73,9 @@ export interface StudentMonthlyBilling {
   payment_method?: string | null;
   total_due_month: number;
   notes?: string | null;
+  package_alert_state?: 'OK' | 'OVER_PACKAGE' | 'NO_PACKAGE';
+  arrears?: StudentArrears;
+  opening_balance?: StudentOpeningBalance;
   previous_month_pending?: PreviousMonthPending | null;
   movements?: PaymentMovement[];
 }

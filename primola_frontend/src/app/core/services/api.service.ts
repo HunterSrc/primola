@@ -1084,7 +1084,7 @@ export class ApiService {
 
   settleCourseEnrollment(
     id: string,
-    data: { paid_at?: string; payment_method: string; notes?: string }
+    data: { paid_at?: string; payment_method: string; receipt_reference?: string | null; notes?: string }
   ): Observable<CourseEnrollment> {
     return this.http.post<ApiResponse<{ enrollment: CourseEnrollment; settled_count?: number }>>(
       `${this.baseUrl}/course-enrollments/${id}/settle`,
@@ -1096,7 +1096,7 @@ export class ApiService {
 
   payCourseInstallment(
     installmentId: string,
-    data: { amount?: number; paid_at?: string; payment_method: string; notes?: string }
+    data: { amount?: number; paid_at?: string; payment_method: string; receipt_reference?: string | null; notes?: string }
   ): Observable<CourseEnrollment> {
     return this.http.post<ApiResponse<{ enrollment: CourseEnrollment; installment?: CourseInstallment }>>(
       `${this.baseUrl}/course-enrollments/installments/${installmentId}/pay`,

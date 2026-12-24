@@ -4,7 +4,19 @@ import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angula
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
-import { Project, ProjectTeacher, User, CourseStudent, CourseEnrollment, CardStatus } from '../../core/models';
+import {
+  Project,
+  ProjectTeacher,
+  User,
+  CourseStudent,
+  CourseEnrollment,
+  CardStatus,
+  CourseExpense,
+  CourseTeacherPayment,
+  CourseBalance,
+  CourseExpenseCategory,
+  PaymentMethod
+} from '../../core/models';
 
 @Component({
   selector: 'app-project-detail',
@@ -13,13 +25,36 @@ import { Project, ProjectTeacher, User, CourseStudent, CourseEnrollment, CardSta
   template: `
     <div class="p-6 max-w-5xl mx-auto space-y-6">
       <!-- Breadcrumb -->
-      <div>
-        <a routerLink="/projects" class="text-xs text-[#3857F1] hover:underline flex items-center gap-1 mb-2">
-          &larr; Torna alle commesse
-        </a>
-        <h1 class="text-2xl font-bold text-slate-800">
-          {{ isEditMode() ? 'Dettaglio Commessa' : 'Nuova Commessa' }}
-        </h1>
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <a routerLink="/projects" class="text-xs text-[#3857F1] hover:underline flex items-center gap-1 mb-2">
+            &larr; Torna alle commesse
+          </a>
+          <div class="flex items-center gap-2.5 flex-wrap">
+            <h1 class="text-2xl font-bold text-slate-800">
+              {{ isEditMode() ? 'Dettaglio Commessa' : 'Nuova Commessa' }}
+            </h1>
+            @if (isEditMode()) {
+              <span
+                class="px-2.5 py-0.5 rounded-full text-xs font-bold border"
+                [ngClass]="isProjectConcluded() ? 'bg-slate-100 text-slate-700 border-slate-300' : 'bg-emerald-50 text-emerald-700 border-emerald-200'"
+              >
+                {{ projectStatusLabel() }}
+              </span>
+            }
+          </div>
+        </div>
+        @if (isEditMode() && authService.canManageUsers()) {
+          <button
+            type="button"
+            (click)="toggleManualClose()"
+            [disabled]="togglingClose()"
+            class="px-4 py-2 text-xs font-semibold rounded-xl border transition-colors cursor-pointer disabled:opacity-50"
+            [ngClass]="projectData()?.is_manually_closed ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100' : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
+          >
+            {{ projectData()?.is_manually_closed ? 'Riapri Corso' : 'Chiudi Corso Manualmente' }}
+          </button>
+        }
       </div>
 
       <!-- Form Dati Corso / Commessa -->
@@ -598,6 +633,173 @@ import { Project, ProjectTeacher, User, CourseStudent, CourseEnrollment, CardSta
           }
         </div>
       }
+
+      <!-- Bilancio del Corso (Solo Admin, non-DOPOSCUOLA) -->
+      @if (isNonDoposcuolaEdit() && authService.isAdmin() && courseBalance(); as bal) {
+        <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <h2 class="text-lg font-bold text-slate-800">Bilancio del Corso</h2>
+              <p class="text-xs text-slate-500">Riepilogo economico complessivo: entrate da quote, spese materiali/altro e pagamenti docenti</p>
+            </div>
+            <span
+              class="px-3 py-1 rounded-full text-sm font-extrabold"
+              [ngClass]="(bal.final_balance ?? 0) >= 0 ? 'bg-emerald-50 text-emerald-700' : 'bg-rose-50 text-rose-700'"
+            >
+              Saldo Finale: € {{ (bal.final_balance ?? 0) | number:'1.2-2' }}
+            </span>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-semibold">Entrate Incassate</div>
+              <div class="text-base font-bold text-emerald-700 mt-0.5">€ {{ (bal.paid_revenues ?? 0) | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400">Attese: € {{ (bal.expected_revenues ?? 0) | number:'1.2-2' }}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-semibold">Rimanenze Iscritti</div>
+              <div class="text-base font-bold text-amber-700 mt-0.5">€ {{ (bal.pending_revenues ?? 0) | number:'1.2-2' }}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-semibold">Spese Corso</div>
+              <div class="text-base font-bold text-rose-600 mt-0.5">€ {{ bal.expenses_total | number:'1.2-2' }}</div>
+            </div>
+            <div class="p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-slate-500 font-semibold">Pagamenti Docenti</div>
+              <div class="text-base font-bold text-rose-600 mt-0.5">€ {{ bal.teacher_payments_total | number:'1.2-2' }}</div>
+              <div class="text-[11px] text-slate-400">Pattuito: € {{ bal.agreed_teacher_cost | number:'1.2-2' }}</div>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- Spese Corso & Pagamenti Docenti (non-DOPOSCUOLA) -->
+      @if (isNonDoposcuolaEdit() && authService.canManageUsers()) {
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Spese Corso -->
+          <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+            <h2 class="text-lg font-bold text-slate-800">Spese Corso</h2>
+            <form [formGroup]="expenseForm" (ngSubmit)="addExpense()" class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3 text-xs">
+              <div class="grid grid-cols-2 gap-2.5">
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Data *</label>
+                  <input type="date" formControlName="expense_date" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Categoria *</label>
+                  <select formControlName="category" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200">
+                    <option value="MATERIALI">MATERIALI</option>
+                    <option value="ALTRO">ALTRO</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Importo (€) *</label>
+                  <input type="number" step="0.01" min="0" formControlName="amount" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Rif. Ricevuta</label>
+                  <input type="text" formControlName="receipt_reference" placeholder="es. FAT-12" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-600 mb-1">Descrizione</label>
+                <input type="text" formControlName="description" placeholder="Materiali didattici..." class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+              </div>
+              <div class="flex justify-end">
+                <button type="submit" [disabled]="expenseForm.invalid || savingExpense()" class="px-3.5 py-1.5 bg-[#3857F1] text-white font-semibold rounded-lg disabled:opacity-50 cursor-pointer">
+                  + Aggiungi Spesa
+                </button>
+              </div>
+            </form>
+
+            @if (courseExpenses().length === 0) {
+              <p class="text-xs text-slate-400 italic">Nessuna spesa registrata per questo corso.</p>
+            } @else {
+              <div class="space-y-2">
+                @for (exp of courseExpenses(); track exp.id) {
+                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div>
+                      <div class="font-bold text-slate-800">
+                        {{ exp.category }} · € {{ exp.amount | number:'1.2-2' }}
+                      </div>
+                      <div class="text-[11px] text-slate-500">
+                        {{ exp.expense_date }}{{ exp.description ? ' · ' + exp.description : '' }}{{ exp.receipt_reference ? ' · Rif: ' + exp.receipt_reference : '' }}
+                      </div>
+                    </div>
+                    <button type="button" (click)="deleteExpense(exp.id)" class="text-rose-600 hover:text-rose-800 font-semibold cursor-pointer">Elimina</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+
+          <!-- Pagamenti Docenti -->
+          <div class="bg-white rounded-2xl p-6 border border-slate-200/80 shadow-sm space-y-4">
+            <h2 class="text-lg font-bold text-slate-800">Pagamenti Docenti</h2>
+            <form [formGroup]="teacherPaymentForm" (ngSubmit)="addTeacherPayment()" class="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3 text-xs">
+              <div class="grid grid-cols-2 gap-2.5">
+                <div class="col-span-2">
+                  <label class="block font-semibold text-slate-600 mb-1">Docente *</label>
+                  <select formControlName="user_id" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200">
+                    <option value="">-- Seleziona docente --</option>
+                    @for (t of assignedTeachers(); track t.user_id) {
+                      <option [value]="t.user_id">{{ t.first_name }} {{ t.last_name }}</option>
+                    }
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Data *</label>
+                  <input type="date" formControlName="payment_date" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Importo (€) *</label>
+                  <input type="number" step="0.01" min="0" formControlName="amount" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Metodo *</label>
+                  <select formControlName="payment_method" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200">
+                    <option value="BONIFICO">BONIFICO</option>
+                    <option value="CONTANTI">CONTANTI</option>
+                    <option value="POS">POS</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="block font-semibold text-slate-600 mb-1">Rif. Ricevuta</label>
+                  <input type="text" formControlName="receipt_reference" placeholder="es. BON-44" class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+                </div>
+              </div>
+              <div>
+                <label class="block font-semibold text-slate-600 mb-1">Note</label>
+                <input type="text" formControlName="notes" placeholder="Note opzionali..." class="w-full px-2.5 py-2 bg-white rounded-lg border border-slate-200" />
+              </div>
+              <div class="flex justify-end">
+                <button type="submit" [disabled]="teacherPaymentForm.invalid || savingTeacherPayment()" class="px-3.5 py-1.5 bg-[#3857F1] text-white font-semibold rounded-lg disabled:opacity-50 cursor-pointer">
+                  + Registra Pagamento
+                </button>
+              </div>
+            </form>
+
+            @if (teacherPayments().length === 0) {
+              <p class="text-xs text-slate-400 italic">Nessun pagamento docente registrato.</p>
+            } @else {
+              <div class="space-y-2">
+                @for (tp of teacherPayments(); track tp.id) {
+                  <div class="flex items-center justify-between gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                    <div>
+                      <div class="font-bold text-slate-800">
+                        {{ tp.first_name }} {{ tp.last_name }} · € {{ tp.amount | number:'1.2-2' }} ({{ tp.payment_method }})
+                      </div>
+                      <div class="text-[11px] text-slate-500">
+                        {{ tp.payment_date }}{{ tp.receipt_reference ? ' · Rif: ' + tp.receipt_reference : '' }}{{ tp.notes ? ' · ' + tp.notes : '' }}
+                      </div>
+                    </div>
+                    <button type="button" (click)="deleteTeacherPayment(tp.id)" class="text-rose-600 hover:text-rose-800 font-semibold cursor-pointer">Elimina</button>
+                  </div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      }
     </div>
   `
 })
@@ -617,11 +819,37 @@ export class ProjectDetailComponent implements OnInit {
   assigning = signal(false);
 
   // Course Students & Enrollments (non-DOPOSCUOLA courses)
+  projectData = signal<Project | null>(null);
+  togglingClose = signal(false);
   courseEnrollments = signal<CourseEnrollment[]>([]);
   allCourseStudents = signal<CourseStudent[]>([]);
   loadingEnrollments = signal(false);
   showEnrollForm = signal(false);
   enrolling = signal(false);
+
+  // Course Expenses, Teacher Payments & Balance
+  courseExpenses = signal<CourseExpense[]>([]);
+  teacherPayments = signal<CourseTeacherPayment[]>([]);
+  courseBalance = signal<CourseBalance | null>(null);
+  savingExpense = signal(false);
+  savingTeacherPayment = signal(false);
+
+  expenseForm: FormGroup = this.fb.group({
+    expense_date: [new Date().toISOString().slice(0, 10), Validators.required],
+    category: ['MATERIALI' as CourseExpenseCategory, Validators.required],
+    amount: [null, [Validators.required, Validators.min(0.01)]],
+    description: [''],
+    receipt_reference: ['']
+  });
+
+  teacherPaymentForm: FormGroup = this.fb.group({
+    user_id: ['', Validators.required],
+    payment_date: [new Date().toISOString().slice(0, 10), Validators.required],
+    amount: [null, [Validators.required, Validators.min(0.01)]],
+    payment_method: ['BONIFICO' as PaymentMethod, Validators.required],
+    receipt_reference: [''],
+    notes: ['']
+  });
 
   enrollableStudents = computed(() => {
     const enrolledIds = new Set(this.courseEnrollments().map(e => e.course_student_id));
@@ -705,6 +933,7 @@ export class ProjectDetailComponent implements OnInit {
   loadProject(id: string): void {
     this.apiService.getProjectById(id).subscribe({
       next: (proj) => {
+        this.projectData.set(proj);
         this.projectForm.patchValue({
           title: proj.title,
           type: proj.type || 'CORSO',
@@ -722,9 +951,127 @@ export class ProjectDetailComponent implements OnInit {
         if ((proj.type || 'CORSO') !== 'DOPOSCUOLA') {
           this.loadCourseEnrollments(id);
           this.loadCourseStudents();
+          this.loadCourseFinancials(id);
         }
       },
       error: (err) => console.error('Errore nel caricamento commessa:', err)
+    });
+  }
+
+  isProjectConcluded(): boolean {
+    const p = this.projectData();
+    if (!p) return false;
+    if (p.is_concluded !== undefined) return Boolean(p.is_concluded);
+    if (p.is_manually_closed) return true;
+    return false;
+  }
+
+  projectStatusLabel(): string {
+    return this.isProjectConcluded() ? 'Concluso' : 'In corso';
+  }
+
+  toggleManualClose(): void {
+    const id = this.projectId();
+    const p = this.projectData();
+    if (!id || !p) return;
+    const nextClosed = !Boolean(p.is_manually_closed);
+    this.togglingClose.set(true);
+    this.apiService.closeProject(id, nextClosed).subscribe({
+      next: (updated) => {
+        this.togglingClose.set(false);
+        this.projectData.set({ ...p, ...updated });
+        if (this.isNonDoposcuolaEdit()) {
+          this.loadCourseFinancials(id);
+        }
+      },
+      error: (err) => {
+        this.togglingClose.set(false);
+        alert(err?.error?.error || 'Errore aggiornamento stato corso');
+      }
+    });
+  }
+
+  loadCourseFinancials(projectId: string): void {
+    this.apiService.getProjectExpenses(projectId).subscribe({
+      next: (list) => this.courseExpenses.set(list),
+      error: (err) => console.error('Errore caricamento spese corso:', err)
+    });
+    this.apiService.getProjectTeacherPayments(projectId).subscribe({
+      next: (list) => this.teacherPayments.set(list),
+      error: (err) => console.error('Errore caricamento pagamenti docenti:', err)
+    });
+    if (this.authService.isAdmin()) {
+      this.apiService.getProjectBalance(projectId).subscribe({
+        next: (bal) => this.courseBalance.set(bal),
+        error: (err) => console.error('Errore caricamento bilancio corso:', err)
+      });
+    }
+  }
+
+  addExpense(): void {
+    const id = this.projectId();
+    if (this.expenseForm.invalid || !id) return;
+    this.savingExpense.set(true);
+    const val = this.expenseForm.value;
+    this.apiService.createProjectExpense(id, {
+      expense_date: val.expense_date,
+      category: val.category,
+      amount: Number(val.amount),
+      description: val.description?.trim() || undefined,
+      receipt_reference: val.receipt_reference?.trim() || null
+    }).subscribe({
+      next: () => {
+        this.savingExpense.set(false);
+        this.expenseForm.patchValue({ amount: null, description: '', receipt_reference: '' });
+        this.loadCourseFinancials(id);
+      },
+      error: (err) => {
+        this.savingExpense.set(false);
+        alert(err?.error?.error || 'Errore salvataggio spesa corso');
+      }
+    });
+  }
+
+  deleteExpense(expenseId: string): void {
+    const id = this.projectId();
+    if (!id || !confirm('Eliminare questa spesa del corso?')) return;
+    this.apiService.deleteProjectExpense(id, expenseId).subscribe({
+      next: () => this.loadCourseFinancials(id),
+      error: (err) => alert(err?.error?.error || 'Errore eliminazione spesa')
+    });
+  }
+
+  addTeacherPayment(): void {
+    const id = this.projectId();
+    if (this.teacherPaymentForm.invalid || !id) return;
+    this.savingTeacherPayment.set(true);
+    const val = this.teacherPaymentForm.value;
+    this.apiService.createProjectTeacherPayment(id, {
+      user_id: val.user_id,
+      payment_date: val.payment_date,
+      amount: Number(val.amount),
+      payment_method: val.payment_method,
+      receipt_reference: val.receipt_reference?.trim() || null,
+      notes: val.notes?.trim() || undefined
+    }).subscribe({
+      next: () => {
+        this.savingTeacherPayment.set(false);
+        this.teacherPaymentForm.patchValue({ amount: null, receipt_reference: '', notes: '' });
+        this.loadCourseFinancials(id);
+      },
+      error: (err) => {
+        this.savingTeacherPayment.set(false);
+        alert(err?.error?.error || 'Errore registrazione pagamento docente');
+      }
+    });
+  }
+
+  deleteTeacherPayment(paymentId: string): void {
+    const id = this.projectId();
+    if (!id || !confirm('Eliminare questo pagamento docente?')) return;
+    this.apiService.deleteProjectTeacherPayment(id, paymentId).subscribe({
+      next: () => this.loadCourseFinancials(id),
+      error: (err) => alert(err?.error?.error || 'Errore eliminazione pagamento docente')
     });
   }
 

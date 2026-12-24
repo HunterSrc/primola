@@ -12,7 +12,7 @@ import {
   Project
 } from '../../core/models';
 
-const PAYMENT_METHODS = ['Bonifico', 'Contanti', 'POS / Carta'];
+const PAYMENT_METHODS = ['CONTANTI', 'POS', 'BONIFICO'];
 
 @Component({
   selector: 'app-course-payments',
@@ -739,6 +739,17 @@ const PAYMENT_METHODS = ['Bonifico', 'Contanti', 'POS / Carta'];
             </div>
 
             <div>
+              <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Riferimento Ricevuta</label>
+              <input
+                type="text"
+                name="pay_receipt_reference"
+                [(ngModel)]="payForm.receipt_reference"
+                placeholder="es. RIC-2026-001"
+                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-indigo-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Note</label>
               <input
                 type="text"
@@ -824,6 +835,17 @@ const PAYMENT_METHODS = ['Bonifico', 'Contanti', 'POS / Carta'];
             </div>
 
             <div>
+              <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Riferimento Ricevuta</label>
+              <input
+                type="text"
+                name="settle_receipt_reference"
+                [(ngModel)]="settleForm.receipt_reference"
+                placeholder="es. RIC-2026-001"
+                class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+              />
+            </div>
+
+            <div>
               <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Note</label>
               <input
                 type="text"
@@ -900,16 +922,18 @@ export class CoursePaymentsComponent implements OnInit {
   activeInstallment = signal<CourseInstallment | null>(null);
   payForm = {
     amount: 0,
-    payment_method: 'Bonifico',
+    payment_method: 'BONIFICO',
     paid_at: this.getTodayIso(),
+    receipt_reference: '',
     notes: ''
   };
 
   // Settle All Modal
   showSettleModal = signal(false);
   settleForm = {
-    payment_method: 'Bonifico',
+    payment_method: 'BONIFICO',
     paid_at: this.getTodayIso(),
+    receipt_reference: '',
     notes: ''
   };
 
@@ -1106,8 +1130,9 @@ export class CoursePaymentsComponent implements OnInit {
     this.modalError.set(null);
     this.payForm = {
       amount: Number(installment.amount),
-      payment_method: 'Bonifico',
+      payment_method: 'BONIFICO',
       paid_at: this.getTodayIso(),
+      receipt_reference: '',
       notes: installment.notes || ''
     };
     this.showPayModal.set(true);
@@ -1131,6 +1156,7 @@ export class CoursePaymentsComponent implements OnInit {
       amount: Number(this.payForm.amount),
       payment_method: this.payForm.payment_method,
       paid_at: this.payForm.paid_at,
+      receipt_reference: this.payForm.receipt_reference.trim() || undefined,
       notes: this.payForm.notes.trim() || undefined
     }).subscribe({
       next: () => {
@@ -1199,8 +1225,9 @@ export class CoursePaymentsComponent implements OnInit {
     this.activeEnrollment.set(enrollment);
     this.modalError.set(null);
     this.settleForm = {
-      payment_method: 'Bonifico',
+      payment_method: 'BONIFICO',
       paid_at: this.getTodayIso(),
+      receipt_reference: '',
       notes: ''
     };
     this.showSettleModal.set(true);
@@ -1222,6 +1249,7 @@ export class CoursePaymentsComponent implements OnInit {
     this.api.settleCourseEnrollment(enr.id, {
       payment_method: this.settleForm.payment_method,
       paid_at: this.settleForm.paid_at,
+      receipt_reference: this.settleForm.receipt_reference.trim() || undefined,
       notes: this.settleForm.notes.trim() || undefined
     }).subscribe({
       next: () => {

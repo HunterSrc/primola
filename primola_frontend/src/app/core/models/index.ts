@@ -511,6 +511,7 @@ export interface FinancialMonthlyReport {
     };
     teachers: FinancialCourseTeacher[];
   };
+  courses_balance?: CourseBalanceReportItem[];
   summary: {
     total_expected_revenues: number;
     total_actual_revenues: number;
@@ -593,6 +594,8 @@ export interface OperationalFinishedCourseTeacher {
   hourly_rate: number;
   assigned_hours: number;
   total_cost: number;
+  agreed_compensation?: number;
+  paid_compensation?: number;
 }
 
 export interface OperationalFinishedCourse {
@@ -602,8 +605,12 @@ export interface OperationalFinishedCourse {
   location?: string;
   start_date?: string | null;
   end_date?: string | null;
+  is_concluded?: boolean;
+  effective_end_date?: string | null;
   total_hours: number;
   total_cost: number;
+  agreed_compensation?: number;
+  paid_compensation?: number;
   teachers: OperationalFinishedCourseTeacher[];
 }
 
@@ -614,7 +621,8 @@ export interface OperationalMonthlyReport {
   to: string;
   students_meals: OperationalStudentMeal[];
   afterschool_teachers: {
-    summary: {
+    courses_balance?: CourseBalanceReportItem[];
+  summary: {
       total_teachers: number;
       total_hours: number;
       total_cost: number;
@@ -630,6 +638,8 @@ export interface OperationalMonthlyReport {
       total_courses: number;
       total_hours: number;
       total_cost: number;
+      agreed_compensation?: number;
+      paid_compensation?: number;
     };
     courses: OperationalFinishedCourse[];
   };
@@ -867,6 +877,7 @@ export interface CourseBalanceReportItem {
 
 export interface CoursesBalanceReport {
   status: 'ALL' | 'ACTIVE' | 'CONCLUDED';
+  courses_balance?: CourseBalanceReportItem[];
   summary: {
     total_courses: number;
     total_paid_revenues: number;

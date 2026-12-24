@@ -99,12 +99,13 @@ import { getSelectableYears } from '../../core/utils/date.util';
           } @else if (operationalData(); as op) {
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div class="bg-white p-4 sm:p-5 rounded-2xl border border-slate-200/80 shadow-2xs border-l-4 border-l-emerald-500">
-                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Costo Teacher Corsi Terminati</span>
+                <span class="text-xs font-semibold text-slate-400 uppercase tracking-wider block">Compensi Teacher Corsi Terminati</span>
                 <p class="text-2xl sm:text-3xl font-extrabold text-emerald-600 mt-1">
-                  € {{ op.finished_courses_teachers.summary.total_cost | number:'1.2-2' }}
+                  € {{ (op.finished_courses_teachers.summary.agreed_compensation ?? op.finished_courses_teachers.summary.total_cost) | number:'1.2-2' }}
+                  <span class="text-xs font-semibold text-slate-500 ml-1">pattuito</span>
                 </p>
-                <p class="text-[11px] text-slate-400 mt-0.5">
-                  Compensi maturati nel mese selezionato
+                <p class="text-[11px] text-slate-500 mt-0.5">
+                  Pagato: <strong class="text-indigo-700">€ {{ (op.finished_courses_teachers.summary.paid_compensation ?? 0) | number:'1.2-2' }}</strong>
                 </p>
               </div>
 
@@ -151,9 +152,12 @@ import { getSelectableYears } from '../../core/utils/date.util';
                     </div>
 
                     <div class="text-right">
-                      <span class="text-xs text-slate-400">Costo Totale Corso:</span>
+                      <span class="text-xs text-slate-400">Pattuito / Pagato:</span>
                       <div class="text-base font-extrabold text-emerald-600">
-                        € {{ course.total_cost | number:'1.2-2' }}
+                        € {{ (course.agreed_compensation ?? course.total_cost) | number:'1.2-2' }}
+                        <span class="text-xs font-semibold text-indigo-700 ml-1">
+                          (Pagato: € {{ (course.paid_compensation ?? 0) | number:'1.2-2' }})
+                        </span>
                       </div>
                     </div>
                   </div>
@@ -166,7 +170,8 @@ import { getSelectableYears } from '../../core/utils/date.util';
                           <th class="py-2.5 px-4">Email</th>
                           <th class="py-2.5 px-4 text-center">Ore Assegnate</th>
                           <th class="py-2.5 px-4 text-center">Tariffa Oraria</th>
-                          <th class="py-2.5 px-4 text-right">Compenso Maturato</th>
+                          <th class="py-2.5 px-4 text-right">Compenso Pattuito</th>
+                          <th class="py-2.5 px-4 text-right">Compenso Pagato</th>
                         </tr>
                       </thead>
                       <tbody class="divide-y divide-slate-100">
@@ -176,7 +181,8 @@ import { getSelectableYears } from '../../core/utils/date.util';
                             <td class="py-2.5 px-4 text-slate-500">{{ t.email || 'N/D' }}</td>
                             <td class="py-2.5 px-4 text-center font-bold text-slate-700">{{ t.assigned_hours }} h</td>
                             <td class="py-2.5 px-4 text-center text-slate-600">€ {{ t.hourly_rate | number:'1.2-2' }} /h</td>
-                            <td class="py-2.5 px-4 text-right font-extrabold text-emerald-600">€ {{ t.total_cost | number:'1.2-2' }}</td>
+                            <td class="py-2.5 px-4 text-right font-extrabold text-emerald-600">€ {{ (t.agreed_compensation ?? t.total_cost) | number:'1.2-2' }}</td>
+                            <td class="py-2.5 px-4 text-right font-extrabold text-indigo-700">€ {{ (t.paid_compensation ?? 0) | number:'1.2-2' }}</td>
                           </tr>
                         }
                       </tbody>

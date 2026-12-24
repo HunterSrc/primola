@@ -274,4 +274,32 @@ describe('CoursePaymentsComponent', () => {
     expect(component.formatDate('2026-11-21')).toBe('21/11/2026');
     expect(component.formatDate('invalid')).toBe('invalid');
   });
+
+  it('should require CONTANTI|POS|BONIFICO payment_method and send receipt_reference on pay and settle', () => {
+    expect(component.paymentMethods).toEqual(['CONTANTI', 'POS', 'BONIFICO']);
+
+    component.openPayInstallmentModal(sampleEnrollment, sampleInstallment);
+    expect(component.payForm.payment_method).toBe('BONIFICO');
+    component.payForm.payment_method = 'POS';
+    component.payForm.receipt_reference = 'POS-123';
+    mockApi.payCourseInstallment.mockReturnValue(of({}));
+
+    component.submitPayInstallment();
+    expect(mockApi.payCourseInstallment).toHaveBeenCalledWith('inst1', expect.objectContaining({
+      payment_method: 'POS',
+      receipt_reference: 'POS-123'
+    }));
+
+    component.openSettleModal(sampleEnrollment);
+    expect(component.settleForm.payment_method).toBe('BONIFICO');
+    component.settleForm.payment_method = 'CONTANTI';
+    component.settleForm.receipt_reference = 'RIC-777';
+    mockApi.settleCourseEnrollment.mockReturnValue(of({}));
+
+    component.submitSettleEnrollment();
+    expect(mockApi.settleCourseEnrollment).toHaveBeenCalledWith('enr1', expect.objectContaining({
+      payment_method: 'CONTANTI',
+      receipt_reference: 'RIC-777'
+    }));
+  });
 });

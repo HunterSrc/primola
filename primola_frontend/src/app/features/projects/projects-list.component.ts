@@ -160,9 +160,17 @@ import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
             <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
               <div class="flex items-start justify-between gap-2">
                 <div class="min-w-0">
-                  <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-700 mb-1">
-                    {{ proj.type || 'CORSO' }}
-                  </span>
+                  <div class="flex items-center gap-1.5 flex-wrap mb-1">
+                    <span class="inline-block px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-700">
+                      {{ proj.type || 'CORSO' }}
+                    </span>
+                    <span
+                      class="inline-block px-1.5 py-0.5 rounded-full text-[10px] font-bold"
+                      [ngClass]="proj.is_concluded ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700'"
+                    >
+                      {{ proj.is_concluded ? 'Concluso' : 'In corso' }}
+                    </span>
+                  </div>
                   <a
                     [routerLink]="['/projects', proj.id]"
                     class="font-bold text-slate-800 hover:text-[#3857F1] text-base block leading-snug"
@@ -267,9 +275,15 @@ import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
                   <tr class="hover:bg-slate-50/70 transition-colors">
                     <!-- Corso / Titolo / Tipo -->
                     <td class="py-3.5 px-4 align-top">
-                      <div class="flex items-center gap-1.5 mb-1">
+                      <div class="flex items-center gap-1.5 mb-1 flex-wrap">
                         <span class="px-1.5 py-0.5 rounded text-[9px] font-bold uppercase tracking-wider bg-purple-100 text-purple-700">
                           {{ proj.type || 'CORSO' }}
+                        </span>
+                        <span
+                          class="px-2 py-0.5 rounded-full text-[10px] font-bold"
+                          [ngClass]="proj.is_concluded ? 'bg-slate-200 text-slate-700' : 'bg-emerald-100 text-emerald-700'"
+                        >
+                          {{ proj.is_concluded ? 'Concluso' : 'In corso' }}
                         </span>
                       </div>
                       <a
