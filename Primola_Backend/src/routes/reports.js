@@ -77,6 +77,9 @@ router.get('/projects', verifyToken, requireRole(['ADMIN', 'OFFICE']), reportCon
 // Report Finanziario Mensile (Solo ADMIN)
 router.get('/financial-monthly', verifyToken, requireRole(['ADMIN']), reportController.getFinancialMonthlyReport);
 
+// Report Bilancio Corsi (Solo ADMIN)
+router.get('/courses-balance', verifyToken, requireRole(['ADMIN']), reportController.getCoursesBalanceReport);
+
 // Report Operativo Mensile (ADMIN e OFFICE)
 router.get('/operational-monthly', verifyToken, requireRole(['ADMIN', 'OFFICE']), reportController.getOperationalMonthlyReport);
 

@@ -560,13 +560,13 @@ function createMemoryPostgres() {
         ('11111111-0000-0000-0000-000000000005', '77777777-7777-7777-7777-777777777777', true, 'Marco', 'Verdi', '+39 348 7788990', 'marco.verdi@example.com', 'Via Emilia 45');
 
       -- Seed presenze e mensa di esempio (novembre 2026)
-      INSERT INTO attendances (student_id, date, is_present, canteen_used, notes)
+      INSERT INTO attendances (student_id, date, is_present, status, canteen_used, notes)
       VALUES
-        ('33333333-3333-3333-3333-333333333333', '2026-11-16', true, true, ''),
-        ('44444444-4444-4444-4444-444444444444', '2026-11-16', true, false, ''),
-        ('66666666-6666-6666-6666-666666666666', '2026-11-16', true, true, ''),
-        ('33333333-3333-3333-3333-333333333333', '2026-11-17', true, true, ''),
-        ('55555555-5555-5555-5555-555555555555', '2026-11-17', true, true, '');
+        ('33333333-3333-3333-3333-333333333333', '2026-11-16', true, 'PRESENT', true, ''),
+        ('44444444-4444-4444-4444-444444444444', '2026-11-16', true, 'PRESENT', false, ''),
+        ('66666666-6666-6666-6666-666666666666', '2026-11-16', true, 'PRESENT', true, ''),
+        ('33333333-3333-3333-3333-333333333333', '2026-11-17', true, 'PRESENT', true, ''),
+        ('55555555-5555-5555-5555-555555555555', '2026-11-17', true, 'PRESENT', true, '');
 
       -- Seed pacchetti assegnati, saldi e spese (ottobre, novembre e dicembre 2026)
       INSERT INTO student_monthly_tariffs (student_id, year, month, package_id, tariff_id, amount_paid, covered_days, scheduled_weekdays, start_date, notes)

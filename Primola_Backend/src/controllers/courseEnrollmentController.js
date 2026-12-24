@@ -3,6 +3,8 @@ const courseStudentRepository = require('../repositories/courseStudentRepository
 const projectRepository = require('../repositories/projectRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 
+const ALLOWED_PAYMENT_METHODS = new Set(['CONTANTI', 'POS', 'BONIFICO']);
+
 class CourseEnrollmentController {
   async listEnrollments(req, res) {
     try {
@@ -119,11 +121,24 @@ class CourseEnrollmentController {
   async settleEnrollment(req, res) {
     try {
       const { id } = req.params;
-      const { paid_at, payment_method, notes } = req.body || {};
+      const { paid_at, payment_method, receipt_reference, notes } = req.body || {};
+
+      const normalizedMethod = String(payment_method || '').trim().toUpperCase();
+      if (!ALLOWED_PAYMENT_METHODS.has(normalizedMethod)) {
+        return sendError(res, 400, 'payment_method non valido (consentiti: CONTANTI, POS, BONIFICO).');
+      }
+
+      const normalizedReceipt = receipt_reference !== undefined && receipt_reference !== null
+        ? String(receipt_reference).trim()
+        : null;
+      if (normalizedReceipt && normalizedReceipt.length > 120) {
+        return sendError(res, 400, 'receipt_reference non può superare 120 caratteri.');
+      }
 
       const result = await courseEnrollmentRepository.settleEnrollment(id, {
         paid_at,
-        payment_method,
+        payment_method: normalizedMethod,
+        receipt_reference: normalizedReceipt || null,
         notes
       });
       if (!result) {
@@ -140,7 +155,7 @@ class CourseEnrollmentController {
   async payInstallment(req, res) {
     try {
       const { installmentId } = req.params;
-      const { amount, paid_at, payment_method, notes } = req.body || {};
+      const { amount, paid_at, payment_method, receipt_reference, notes } = req.body || {};
 
       if (amount !== undefined && amount !== null && amount !== '') {
         const parsedAmount = Number(amount);
@@ -149,10 +164,23 @@ class CourseEnrollmentController {
         }
       }
 
+      const normalizedMethod = String(payment_method || '').trim().toUpperCase();
+      if (!ALLOWED_PAYMENT_METHODS.has(normalizedMethod)) {
+        return sendError(res, 400, 'payment_method non valido (consentiti: CONTANTI, POS, BONIFICO).');
+      }
+
+      const normalizedReceipt = receipt_reference !== undefined && receipt_reference !== null
+        ? String(receipt_reference).trim()
+        : null;
+      if (normalizedReceipt && normalizedReceipt.length > 120) {
+        return sendError(res, 400, 'receipt_reference non può superare 120 caratteri.');
+      }
+
       const result = await courseEnrollmentRepository.payInstallment(installmentId, {
         amount,
         paid_at,
-        payment_method,
+        payment_method: normalizedMethod,
+        receipt_reference: normalizedReceipt || null,
         notes
       });
       if (!result) {

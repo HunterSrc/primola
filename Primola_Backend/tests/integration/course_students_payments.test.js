@@ -440,21 +440,16 @@ describe('Course Students, Enrollments, Installments & Financial Report Integrat
       );
 
       expect(data.summary.total_expected_revenues).toBe(data.doposcuola.revenues.expected);
-      expect(data.summary.total_actual_revenues).toBe(
-        Number((data.doposcuola.revenues.actual + 160).toFixed(2))
-      );
-      expect(data.summary.total_courses_remaining).toBe(66.67);
-      expect(data.summary.total_pending_revenues).toBe(
-        Number((data.doposcuola.revenues.pending + 66.67).toFixed(2))
-      );
+      expect(data.summary.total_actual_revenues).toBe(data.doposcuola.revenues.actual);
+      expect(data.summary.total_pending_revenues).toBe(data.doposcuola.revenues.pending);
       expect(data.summary.total_expected_margin).toBe(
-        Number(
-          (
-            data.doposcuola.revenues.expected -
-            (data.doposcuola.expenses.expected + data.courses.expenses.expected)
-          ).toFixed(2)
-        )
+        Number((data.doposcuola.revenues.expected - data.doposcuola.expenses.expected).toFixed(2))
       );
+      expect(Array.isArray(data.courses_balance)).toBe(true);
+      const courseBal = data.courses_balance.find((c) => c.id === smallCourseId);
+      expect(courseBal).toBeDefined();
+      expect(courseBal.paid_revenues).toBe(160);
+      expect(courseBal.pending_revenues).toBe(66.67);
     });
 
     it('deletes enrollment and student and keeps projects.actual_enrolled in sync', async () => {

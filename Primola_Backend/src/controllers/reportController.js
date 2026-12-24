@@ -23,8 +23,8 @@ exports.getDailyReport = async (req, res, next) => {
     const statsQuery = `
       SELECT 
         (SELECT COUNT(*) FROM attendances WHERE date = $1 AND NOT EXISTS (SELECT 1 FROM closure_days WHERE date = $1)) AS total_expected,
-        COUNT(CASE WHEN is_present = true THEN 1 END) AS total_present,
-        COUNT(CASE WHEN is_present = false THEN 1 END) AS total_absent
+        COUNT(CASE WHEN status = 'PRESENT' THEN 1 END) AS total_present,
+        COUNT(CASE WHEN status = 'ABSENT' THEN 1 END) AS total_absent
       FROM attendances
       WHERE date = $1;
     `;
@@ -47,7 +47,7 @@ exports.getDailyReport = async (req, res, next) => {
         ORDER BY student_id, is_main_contact DESC, created_at ASC
       ) t ON t.student_id = s.id
       WHERE a.date = $1 
-        AND a.is_present = false;
+        AND a.status = 'ABSENT';
     `;
 
     const allAttendancesQuery = `
@@ -59,6 +59,7 @@ exports.getDailyReport = async (req, res, next) => {
         s.cognome AS last_name,
         s.scuola,
         a.is_present,
+        a.status,
         a.canteen_used,
         COALESCE(a.notes, '') AS notes,
         a.created_at,
@@ -105,7 +106,8 @@ exports.getDailyReport = async (req, res, next) => {
         last_name: row.last_name,
         studentName: `${row.first_name} ${row.last_name}`,
         school: row.scuola || '',
-        is_present: !!row.is_present,
+        is_present: row.status ? row.status === 'PRESENT' : !!row.is_present,
+        status: row.status || (row.is_present ? 'PRESENT' : 'ABSENT'),
         is_absent_justified: false,
         canteen_used: !!row.canteen_used,
         is_extra: false,
@@ -232,11 +234,12 @@ exports.getMensaReport = async (req, res, next) => {
 
   const client = await db.getPool().connect();
   try {
-    // 1. Totale pasti mensa serviti nel periodo (presenti con canteen_used = true)
+    // 1. Totale pasti mensa serviti nel periodo (presenti con status = 'PRESENT' e canteen_used = true)
     const totalMensaQuery = `
       SELECT COUNT(*) AS total_mensa
       FROM attendances
       WHERE date BETWEEN $1 AND $2
+        AND status = 'PRESENT'
         AND canteen_used = true;
     `;
 
@@ -244,18 +247,19 @@ exports.getMensaReport = async (req, res, next) => {
     const dailyBreakdownQuery = `
       SELECT 
         a.date,
-        COUNT(CASE WHEN a.canteen_used = true THEN 1 END) AS regular_mensa,
+        COUNT(CASE WHEN a.status = 'PRESENT' AND a.canteen_used = true THEN 1 END) AS regular_mensa,
         0 AS extra_mensa,
-        COUNT(CASE WHEN a.canteen_used = true THEN 1 END) AS total_mensa,
+        COUNT(CASE WHEN a.status = 'PRESENT' AND a.canteen_used = true THEN 1 END) AS total_mensa,
         COALESCE(
           json_agg(
             json_build_object('id', s.id, 'name', s.nome || ' ' || s.cognome)
-          ) FILTER (WHERE a.canteen_used = true),
+          ) FILTER (WHERE a.status = 'PRESENT' AND a.canteen_used = true),
           '[]'::json
         ) AS students
       FROM attendances a
       JOIN students s ON a.student_id = s.id
       WHERE a.date BETWEEN $1 AND $2
+        AND a.status = 'PRESENT'
         AND a.canteen_used = true
       GROUP BY a.date
       ORDER BY a.date ASC;
@@ -270,9 +274,9 @@ exports.getMensaReport = async (req, res, next) => {
         s.scuola,
         s.giorni_abbonamento,
         s.pasti_settimanali,
-        COUNT(CASE WHEN a.canteen_used = true THEN 1 END) AS delivered_regular,
+        COUNT(CASE WHEN a.status = 'PRESENT' AND a.canteen_used = true THEN 1 END) AS delivered_regular,
         0 AS delivered_extra,
-        COUNT(CASE WHEN a.canteen_used = true THEN 1 END) AS delivered_total
+        COUNT(CASE WHEN a.status = 'PRESENT' AND a.canteen_used = true THEN 1 END) AS delivered_total
       FROM students s
       LEFT JOIN attendances a ON a.student_id = s.id AND a.date BETWEEN $1 AND $2
       GROUP BY s.id, s.nome, s.cognome, s.scuola, s.giorni_abbonamento, s.pasti_settimanali
@@ -359,11 +363,11 @@ exports.getMonthlyReport = async (req, res, next) => {
     // 1. Statistiche complessive mese
     const totalsQuery = `
       SELECT 
-        COUNT(CASE WHEN is_present = true THEN 1 END) AS total_present,
+        COUNT(CASE WHEN status = 'PRESENT' THEN 1 END) AS total_present,
         0 AS total_extra_present,
-        COUNT(CASE WHEN is_present = false THEN 1 END) AS total_unjustified_absent,
+        COUNT(CASE WHEN status = 'ABSENT' THEN 1 END) AS total_unjustified_absent,
         0 AS total_excused,
-        COUNT(CASE WHEN canteen_used = true THEN 1 END) AS total_meals,
+        COUNT(CASE WHEN status = 'PRESENT' AND canteen_used = true THEN 1 END) AS total_meals,
         COUNT(DISTINCT date) AS active_days
       FROM attendances
       WHERE date BETWEEN $1 AND $2;
@@ -373,11 +377,11 @@ exports.getMonthlyReport = async (req, res, next) => {
     const dailyTrendQuery = `
       SELECT 
         date,
-        COUNT(CASE WHEN is_present = true THEN 1 END) AS present,
+        COUNT(CASE WHEN status = 'PRESENT' THEN 1 END) AS present,
         0 AS extra,
-        COUNT(CASE WHEN is_present = false THEN 1 END) AS absent,
+        COUNT(CASE WHEN status = 'ABSENT' THEN 1 END) AS absent,
         0 AS excused,
-        COUNT(CASE WHEN canteen_used = true THEN 1 END) AS meals
+        COUNT(CASE WHEN status = 'PRESENT' AND canteen_used = true THEN 1 END) AS meals
       FROM attendances
       WHERE date BETWEEN $1 AND $2
       GROUP BY date
@@ -391,11 +395,11 @@ exports.getMonthlyReport = async (req, res, next) => {
         s.nome AS first_name,
         s.cognome AS last_name,
         s.scuola,
-        COUNT(CASE WHEN a.is_present = true THEN 1 END) AS days_present,
+        COUNT(CASE WHEN a.status = 'PRESENT' THEN 1 END) AS days_present,
         0 AS extra_days,
-        COUNT(CASE WHEN a.is_present = false AND a.id IS NOT NULL THEN 1 END) AS days_absent,
+        COUNT(CASE WHEN a.status = 'ABSENT' AND a.id IS NOT NULL THEN 1 END) AS days_absent,
         0 AS days_excused,
-        COUNT(CASE WHEN a.canteen_used = true THEN 1 END) AS meals_count,
+        COUNT(CASE WHEN a.status = 'PRESENT' AND a.canteen_used = true THEN 1 END) AS meals_count,
         COALESCE(smt.covered_days, 0) AS covered_days
       FROM students s
       LEFT JOIN attendances a ON a.student_id = s.id AND a.date BETWEEN $1 AND $2
@@ -589,6 +593,137 @@ const calculateShiftHours = (startTime, endTime) => {
   return Math.max(0, diffMinutes / 60);
 };
 
+const computeCoursesBalance = async (client, { status = 'ALL' } = {}) => {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const [projectsRes, enrollRes, instRes, expRes, tpRes, ptRes] = await Promise.all([
+    client.query(
+      `SELECT id, title, type, enrollment_fee, max_enrolled, actual_enrolled,
+              start_date, end_date, is_manually_closed, closed_at
+       FROM projects
+       WHERE type != 'DOPOSCUOLA'
+       ORDER BY title ASC`
+    ),
+    client.query(
+      `SELECT project_id, COALESCE(SUM(total_amount), 0)::numeric AS expected_revenues
+       FROM course_enrollments
+       GROUP BY project_id`
+    ),
+    client.query(
+      `SELECT ce.project_id,
+              COALESCE(SUM(CASE WHEN ci.status = 'PAID' THEN ci.amount ELSE 0 END), 0)::numeric AS paid_revenues,
+              COALESCE(SUM(CASE WHEN ci.status = 'PENDING' THEN ci.amount ELSE 0 END), 0)::numeric AS pending_revenues
+       FROM course_installments ci
+       JOIN course_enrollments ce ON ce.id = ci.enrollment_id
+       GROUP BY ce.project_id`
+    ),
+    client.query(
+      `SELECT project_id, COALESCE(SUM(amount), 0)::numeric AS expenses_total
+       FROM course_expenses
+       GROUP BY project_id`
+    ),
+    client.query(
+      `SELECT project_id, COALESCE(SUM(amount), 0)::numeric AS teacher_payments_total
+       FROM course_teacher_payments
+       GROUP BY project_id`
+    ),
+    client.query(
+      `SELECT project_id, COALESCE(SUM(COALESCE(hourly_rate, 0) * COALESCE(assigned_hours, 0)), 0)::numeric AS agreed_teacher_cost
+       FROM project_teachers
+       GROUP BY project_id`
+    )
+  ]);
+
+  const expectedMap = new Map(enrollRes.rows.map(r => [r.project_id, Number(r.expected_revenues || 0)]));
+  const paidMap = new Map(instRes.rows.map(r => [r.project_id, Number(r.paid_revenues || 0)]));
+  const pendingMap = new Map(instRes.rows.map(r => [r.project_id, Number(r.pending_revenues || 0)]));
+  const expMap = new Map(expRes.rows.map(r => [r.project_id, Number(r.expenses_total || 0)]));
+  const tpMap = new Map(tpRes.rows.map(r => [r.project_id, Number(r.teacher_payments_total || 0)]));
+  const agreedMap = new Map(ptRes.rows.map(r => [r.project_id, Number(r.agreed_teacher_cost || 0)]));
+
+  const normalizedStatus = String(status || 'ALL').trim().toUpperCase();
+
+  const items = projectsRes.rows.map((p) => {
+    const startDate = formatDateStr(p.start_date);
+    const endDate = formatDateStr(p.end_date);
+    const closedAt = formatDateStr(p.closed_at);
+    const isManuallyClosed = Boolean(p.is_manually_closed);
+    const isConcluded = isManuallyClosed || (Boolean(endDate) && endDate < todayStr);
+    const effectiveEndDate = isManuallyClosed ? (closedAt || endDate) : endDate;
+
+    const expectedRevenues = Number((expectedMap.get(p.id) || 0).toFixed(2));
+    const paidRevenues = Number((paidMap.get(p.id) || 0).toFixed(2));
+    const pendingRevenues = Number((pendingMap.get(p.id) || 0).toFixed(2));
+    const expensesTotal = Number((expMap.get(p.id) || 0).toFixed(2));
+    const teacherPaymentsTotal = Number((tpMap.get(p.id) || 0).toFixed(2));
+    const totalExpenses = Number((expensesTotal + teacherPaymentsTotal).toFixed(2));
+    const agreedTeacherCost = Number((agreedMap.get(p.id) || 0).toFixed(2));
+    const finalBalance = Number((paidRevenues - totalExpenses).toFixed(2));
+
+    return {
+      id: p.id,
+      project_id: p.id,
+      title: p.title,
+      type: p.type,
+      start_date: startDate,
+      end_date: endDate,
+      is_manually_closed: isManuallyClosed,
+      closed_at: closedAt,
+      is_concluded: isConcluded,
+      effective_end_date: effectiveEndDate,
+      expected_revenues: expectedRevenues,
+      paid_revenues: paidRevenues,
+      pending_revenues: pendingRevenues,
+      expenses_total: expensesTotal,
+      teacher_payments_total: teacherPaymentsTotal,
+      total_expenses: totalExpenses,
+      agreed_teacher_cost: agreedTeacherCost,
+      final_balance: finalBalance
+    };
+  });
+
+  if (normalizedStatus === 'ACTIVE') {
+    return items.filter(c => !c.is_concluded);
+  }
+  if (normalizedStatus === 'CONCLUDED') {
+    return items.filter(c => c.is_concluded);
+  }
+  return items;
+};
+
+/**
+ * Report Bilancio Corsi (Solo ADMIN)
+ * GET /api/reports/courses-balance?status=ALL|ACTIVE|CONCLUDED
+ */
+exports.getCoursesBalanceReport = async (req, res, next) => {
+  const rawStatus = req.query.status || 'ALL';
+  const normalizedStatus = String(rawStatus).trim().toUpperCase();
+  if (!['ALL', 'ACTIVE', 'CONCLUDED'].includes(normalizedStatus)) {
+    return sendError(res, 400, "Parametro 'status' non valido (consentiti: ALL, ACTIVE, CONCLUDED).");
+  }
+
+  const client = await db.getPool().connect();
+  try {
+    const courses = await computeCoursesBalance(client, { status: normalizedStatus });
+    const summary = {
+      total_courses: courses.length,
+      total_paid_revenues: Number(courses.reduce((acc, c) => acc + c.paid_revenues, 0).toFixed(2)),
+      total_pending_revenues: Number(courses.reduce((acc, c) => acc + c.pending_revenues, 0).toFixed(2)),
+      total_expenses: Number(courses.reduce((acc, c) => acc + c.total_expenses, 0).toFixed(2)),
+      total_final_balance: Number(courses.reduce((acc, c) => acc + c.final_balance, 0).toFixed(2))
+    };
+
+    return sendSuccess(res, 200, {
+      status: normalizedStatus,
+      summary,
+      courses
+    });
+  } catch (error) {
+    next(error);
+  } finally {
+    client.release();
+  }
+};
+
 /**
  * Report Finanziario Mensile (Solo ADMIN)
  * Calcolo entrate/uscite previste ed effettive per Doposcuola e Corsi,
@@ -660,7 +795,7 @@ exports.getFinancialMonthlyReport = async (req, res, next) => {
 
     // Pacchetti assegnati agli studenti nel mese
     const assignedTariffsRes = await client.query(
-      `SELECT student_id, amount_paid, covered_days
+      `SELECT id, student_id, amount_paid, covered_days, is_paid
        FROM student_monthly_tariffs
        WHERE year = $1 AND month = $2`,
       [y, m]
@@ -668,18 +803,26 @@ exports.getFinancialMonthlyReport = async (req, res, next) => {
 
     const assignedRevenueByStudent = new Map();
     const assignedCoverageByStudent = new Map();
+    const unpaidPackagesByStudent = new Map();
     const studentsWithAssignedPackage = new Set();
 
     for (const row of assignedTariffsRes.rows) {
       studentsWithAssignedPackage.add(row.student_id);
+      const amt = Number(row.amount_paid || 0);
       assignedRevenueByStudent.set(
         row.student_id,
-        (assignedRevenueByStudent.get(row.student_id) || 0) + Number(row.amount_paid || 0)
+        (assignedRevenueByStudent.get(row.student_id) || 0) + amt
       );
       assignedCoverageByStudent.set(
         row.student_id,
         (assignedCoverageByStudent.get(row.student_id) || 0) + Number(row.covered_days || 0)
       );
+      if (!row.is_paid) {
+        unpaidPackagesByStudent.set(
+          row.student_id,
+          (unpaidPackagesByStudent.get(row.student_id) || 0) + amt
+        );
+      }
     }
 
     const expectedDaysByStudent = new Map();
@@ -691,99 +834,93 @@ exports.getFinancialMonthlyReport = async (req, res, next) => {
       totalExpectedStudentDays += sDays;
     }
 
-    // Saldi mensili per extra e pasti
-    const settlementsRes = await client.query(
-      `SELECT student_id, extra_paid, meals_paid
-       FROM student_monthly_settlements
-       WHERE year = $1 AND month = $2`,
+    // Allocazioni pagamenti per competenza (ref_year = y, ref_month = m) per calcolo pending EXTRA / MEALS
+    const periodAllocationsRes = await client.query(
+      `SELECT p.student_id, a.allocation_type, COALESCE(SUM(a.amount), 0) AS allocated_amount
+       FROM afterschool_payment_allocations a
+       JOIN afterschool_payments p ON p.id = a.payment_id
+       WHERE a.ref_year = $1 AND a.ref_month = $2
+         AND a.allocation_type IN ('EXTRA', 'MEALS')
+       GROUP BY p.student_id, a.allocation_type`,
       [y, m]
     );
-    const settlementByStudent = new Map();
-    for (const row of settlementsRes.rows) {
-      settlementByStudent.set(row.student_id, row);
+    const allocatedExtraByStudent = new Map();
+    const allocatedMealsByStudent = new Map();
+    for (const row of periodAllocationsRes.rows) {
+      if (row.allocation_type === 'EXTRA') {
+        allocatedExtraByStudent.set(row.student_id, Number(row.allocated_amount || 0));
+      } else if (row.allocation_type === 'MEALS') {
+        allocatedMealsByStudent.set(row.student_id, Number(row.allocated_amount || 0));
+      }
     }
 
-    // Presenze registrate e pasti effettivi (D7: mensa cumulativa a consuntivo)
+    // Incassi effettivi per CASSA nel mese (payment_date BETWEEN fromDate AND toDate)
+    const cashCollectedRes = await client.query(
+      `SELECT COALESCE(SUM(total_amount), 0)::numeric AS total_collected
+       FROM afterschool_payments
+       WHERE payment_date BETWEEN $1 AND $2`,
+      [fromDate, toDate]
+    );
+    const cashCollectedTotal = Number(Number(cashCollectedRes.rows[0]?.total_collected || 0).toFixed(2));
+
+    // Presenze registrate e pasti effettivi (solo status = 'PRESENT')
     const attendancesRes = await client.query(
-      `SELECT student_id, date, is_present, canteen_used 
+      `SELECT student_id, date, status, canteen_used 
        FROM attendances 
        WHERE date BETWEEN $1 AND $2`,
       [fromDate, toDate]
     );
     const attendances = attendancesRes.rows;
-    const totalActualStudentDays = attendances.filter(a => a.is_present).length;
-    const actualMealsCount = attendances.filter(a => a.canteen_used).length;
+    const totalActualStudentDays = attendances.filter(a => a.status === 'PRESENT').length;
+    const actualMealsCount = attendances.filter(a => a.status === 'PRESENT' && a.canteen_used).length;
 
     const studentPresenceMap = new Map();
     const studentMealsRevMap = new Map();
     for (const a of attendances) {
-      if (a.is_present) {
+      if (a.status === 'PRESENT') {
         studentPresenceMap.set(a.student_id, (studentPresenceMap.get(a.student_id) || 0) + 1);
-      }
-      if (a.canteen_used) {
-        const unitMealPrice = mealTariffRepository.resolveTariffForDate(mealTariffs, a.date, mealFee);
-        studentMealsRevMap.set(
-          a.student_id,
-          Number(((studentMealsRevMap.get(a.student_id) || 0) + unitMealPrice).toFixed(2))
-        );
+        if (a.canteen_used) {
+          const unitMealPrice = mealTariffRepository.resolveTariffForDate(mealTariffs, a.date, mealFee);
+          studentMealsRevMap.set(
+            a.student_id,
+            Number(((studentMealsRevMap.get(a.student_id) || 0) + unitMealPrice).toFixed(2))
+          );
+        }
       }
     }
 
-    // Calcolo entrate doposcuola per studente: Previsto/Maturato vs Incassato vs Pending (D3, D4, D11)
+    // Calcolo entrate doposcuola per studente: Previsto/Maturato vs Pending (Actual è strictly cash-basis)
     let expectedPackagesRevenue = 0;
-    let totalPackagesRevenue = 0;
+    let pendingPackagesRevenue = 0;
     let totalExtraRevenue = 0;
-    let collectedExtraRevenue = 0;
     let pendingExtraRevenue = 0;
     let totalMealsRevenue = 0;
-    let collectedMealsRevenue = 0;
     let pendingMealsRevenue = 0;
 
     for (const s of students) {
       const hasAssigned = studentsWithAssignedPackage.has(s.id);
-
-      let studentExpectedPkg = 0;
-      let studentActualPkg = 0;
-      let cov = 0;
-
-      if (hasAssigned) {
-        studentExpectedPkg = assignedRevenueByStudent.get(s.id) || 0;
-        studentActualPkg = studentExpectedPkg;
-        cov = assignedCoverageByStudent.get(s.id) || 0;
-      } else {
-        studentExpectedPkg = 0;
-        studentActualPkg = 0;
-        cov = 0;
-      }
+      const studentExpectedPkg = hasAssigned ? (assignedRevenueByStudent.get(s.id) || 0) : 0;
+      const cov = hasAssigned ? (assignedCoverageByStudent.get(s.id) || 0) : 0;
 
       expectedPackagesRevenue += studentExpectedPkg;
-      totalPackagesRevenue += studentActualPkg;
+      pendingPackagesRevenue += unpaidPackagesByStudent.get(s.id) || 0;
 
       const pres = studentPresenceMap.get(s.id) || 0;
       const extraDays = Math.max(0, pres - cov);
       const extraRev = extraDays * oneOffFee;
       totalExtraRevenue += extraRev;
-
-      const settlement = settlementByStudent.get(s.id);
-      if (settlement && settlement.extra_paid === true) {
-        collectedExtraRevenue += extraRev;
-      } else {
-        pendingExtraRevenue += extraRev;
-      }
+      const extraPaid = allocatedExtraByStudent.get(s.id) || 0;
+      pendingExtraRevenue += Math.max(0, extraRev - extraPaid);
 
       const mealsRev = studentMealsRevMap.get(s.id) || 0;
       totalMealsRevenue += mealsRev;
-
-      if (settlement && settlement.meals_paid === true) {
-        collectedMealsRevenue += mealsRev;
-      } else {
-        pendingMealsRevenue += mealsRev;
-      }
+      const mealsPaid = allocatedMealsByStudent.get(s.id) || 0;
+      pendingMealsRevenue += Math.max(0, mealsRev - mealsPaid);
     }
 
     const doposcuolaExpectedRevenues = Number((expectedPackagesRevenue + totalExtraRevenue + totalMealsRevenue).toFixed(2));
-    const doposcuolaActualRevenues = Number((totalPackagesRevenue + collectedExtraRevenue + collectedMealsRevenue).toFixed(2));
-    const doposcuolaPendingRevenues = Number((pendingExtraRevenue + pendingMealsRevenue).toFixed(2));
+    const doposcuolaActualRevenues = cashCollectedTotal;
+    const doposcuolaPendingRevenues = Number((pendingPackagesRevenue + pendingExtraRevenue + pendingMealsRevenue).toFixed(2));
 
     // 4. Turni docenti doposcuola nel mese
     const shiftsRes = await client.query(
@@ -950,6 +1087,8 @@ exports.getFinancialMonthlyReport = async (req, res, next) => {
       }
     }
 
+    const coursesBalance = await computeCoursesBalance(client, { status: 'ALL' });
+
     // Risposta aggregata
     return sendSuccess(res, 200, {
       year: y,
@@ -1008,15 +1147,15 @@ exports.getFinancialMonthlyReport = async (req, res, next) => {
         },
         teachers: coursesTeachersBreakdown
       },
+      courses_balance: coursesBalance,
       summary: {
         total_expected_revenues: Number(doposcuolaExpectedRevenues.toFixed(2)),
-        total_actual_revenues: Number((doposcuolaActualRevenues + coursesActualRevenues).toFixed(2)),
-        total_pending_revenues: Number((doposcuolaPendingRevenues + coursesRemainingRevenues).toFixed(2)),
-        total_courses_remaining: coursesRemainingRevenues,
-        total_expected_expenses: Number((doposcuolaExpectedExpenses + coursesExpectedExpenses).toFixed(2)),
-        total_actual_expenses: Number((doposcuolaActualExpenses + coursesActualExpenses).toFixed(2)),
-        total_expected_margin: Number((doposcuolaExpectedRevenues - (doposcuolaExpectedExpenses + coursesExpectedExpenses)).toFixed(2)),
-        total_actual_margin: Number(((doposcuolaActualRevenues + coursesActualRevenues) - (doposcuolaActualExpenses + coursesActualExpenses)).toFixed(2)),
+        total_actual_revenues: Number(doposcuolaActualRevenues.toFixed(2)),
+        total_pending_revenues: Number(doposcuolaPendingRevenues.toFixed(2)),
+        total_expected_expenses: Number(doposcuolaExpectedExpenses.toFixed(2)),
+        total_actual_expenses: Number(doposcuolaActualExpenses.toFixed(2)),
+        total_expected_margin: Number((doposcuolaExpectedRevenues - doposcuolaExpectedExpenses).toFixed(2)),
+        total_actual_margin: Number((doposcuolaActualRevenues - doposcuolaActualExpenses).toFixed(2)),
         total_meals_issued: actualMealsCount
       }
     });
@@ -1055,12 +1194,12 @@ exports.getOperationalMonthlyReport = async (req, res, next) => {
 
   const client = await db.getPool().connect();
   try {
-    // 1. Dettaglio Pasti per Alunno
+    // 1. Dettaglio Pasti per Alunno (solo status = 'PRESENT')
     const studentsRes = await client.query(
       `SELECT s.id, s.nome AS first_name, s.cognome AS last_name, s.scuola,
               s.giorni_abbonamento, s.pasti_settimanali,
-              COUNT(CASE WHEN a.is_present = true THEN 1 END) AS days_present,
-              COUNT(CASE WHEN a.canteen_used = true THEN 1 END) AS meals_consumed
+              COUNT(CASE WHEN a.status = 'PRESENT' THEN 1 END) AS days_present,
+              COUNT(CASE WHEN a.status = 'PRESENT' AND a.canteen_used = true THEN 1 END) AS meals_consumed
        FROM students s
        LEFT JOIN attendances a ON s.id = a.student_id AND a.date BETWEEN $1 AND $2
        GROUP BY s.id, s.nome, s.cognome, s.scuola, s.giorni_abbonamento, s.pasti_settimanali
@@ -1146,67 +1285,163 @@ exports.getOperationalMonthlyReport = async (req, res, next) => {
       total_cost: Number(t.total_cost.toFixed(2))
     }));
 
-    // 3. Costo Docenti Corsi Terminati nel Mese Selezionato
-    const finishedCoursesRes = await client.query(
+    // 3. Costo Docenti Corsi Terminati nel Mese Selezionato (con is_concluded + effective_end_date + paid_compensation)
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const allCoursesRes = await client.query(
       `SELECT p.id AS project_id, p.title, p.type, p.location, p.start_date, p.end_date,
-              pt.user_id, pt.hourly_rate, pt.assigned_hours,
-              COALESCE(u.first_name, u.nome) AS first_name,
-              COALESCE(u.last_name, u.cognome) AS last_name,
-              u.email, u.phone
+              p.is_manually_closed, p.closed_at
        FROM projects p
-       JOIN project_teachers pt ON p.id = pt.project_id
-       JOIN users u ON pt.user_id = u.id
        WHERE p.type != 'DOPOSCUOLA'
-         AND p.end_date >= $1 AND p.end_date <= $2
-       ORDER BY p.end_date ASC, p.title ASC, COALESCE(u.last_name, u.cognome) ASC`,
-      [fromDate, toDate]
+       ORDER BY p.title ASC`
     );
+
+    const concludedCoursesInMonth = [];
+    for (const c of allCoursesRes.rows) {
+      const startDate = formatDateStr(c.start_date);
+      const endDate = formatDateStr(c.end_date);
+      const closedAt = formatDateStr(c.closed_at);
+      const isManuallyClosed = Boolean(c.is_manually_closed);
+      const isConcluded = isManuallyClosed || (Boolean(endDate) && endDate < todayStr);
+      const effectiveEndDate = isManuallyClosed ? (closedAt || endDate) : endDate;
+
+      if (isConcluded && effectiveEndDate && effectiveEndDate >= fromDate && effectiveEndDate <= toDate) {
+        concludedCoursesInMonth.push({
+          ...c,
+          start_date: startDate,
+          end_date: endDate,
+          closed_at: closedAt,
+          is_manually_closed: isManuallyClosed,
+          is_concluded: isConcluded,
+          effective_end_date: effectiveEndDate
+        });
+      }
+    }
 
     const finishedCoursesMap = {};
     let finishedCoursesGrandTotalHours = 0;
-    let finishedCoursesGrandTotalCost = 0;
+    let finishedCoursesGrandAgreed = 0;
+    let finishedCoursesGrandPaid = 0;
 
-    for (const row of finishedCoursesRes.rows) {
-      const hours = Number(row.assigned_hours || 0);
-      const rate = Number(row.hourly_rate || 0);
-      const cost = hours * rate;
+    if (concludedCoursesInMonth.length > 0) {
+      const concludedIds = concludedCoursesInMonth.map(c => c.project_id);
+      const [ptRes, tpRes] = await Promise.all([
+        client.query(
+          `SELECT pt.project_id, pt.user_id, pt.hourly_rate, pt.assigned_hours,
+                  COALESCE(u.first_name, u.nome) AS first_name,
+                  COALESCE(u.last_name, u.cognome) AS last_name,
+                  u.email, u.phone
+           FROM project_teachers pt
+           JOIN users u ON pt.user_id = u.id
+           WHERE pt.project_id = ANY($1::uuid[])
+           ORDER BY COALESCE(u.last_name, u.cognome) ASC`,
+          [concludedIds]
+        ),
+        client.query(
+          `SELECT ctp.project_id, ctp.user_id, COALESCE(SUM(ctp.amount), 0)::numeric AS paid_amount,
+                  COALESCE(u.first_name, u.nome) AS first_name,
+                  COALESCE(u.last_name, u.cognome) AS last_name,
+                  u.email, u.phone
+           FROM course_teacher_payments ctp
+           JOIN users u ON ctp.user_id = u.id
+           WHERE ctp.project_id = ANY($1::uuid[])
+           GROUP BY ctp.project_id, ctp.user_id, u.first_name, u.nome, u.last_name, u.cognome, u.email, u.phone`,
+          [concludedIds]
+        )
+      ]);
 
-      finishedCoursesGrandTotalHours += hours;
-      finishedCoursesGrandTotalCost += cost;
-
-      if (!finishedCoursesMap[row.project_id]) {
-        finishedCoursesMap[row.project_id] = {
-          project_id: row.project_id,
-          title: row.title,
-          type: row.type,
-          location: row.location || '',
-          start_date: row.start_date ? formatDateStr(row.start_date) : null,
-          end_date: row.end_date ? formatDateStr(row.end_date) : null,
+      for (const c of concludedCoursesInMonth) {
+        finishedCoursesMap[c.project_id] = {
+          project_id: c.project_id,
+          title: c.title,
+          type: c.type,
+          location: c.location || '',
+          start_date: c.start_date,
+          end_date: c.end_date,
+          is_manually_closed: c.is_manually_closed,
+          closed_at: c.closed_at,
+          is_concluded: c.is_concluded,
+          effective_end_date: c.effective_end_date,
           total_hours: 0,
           total_cost: 0,
-          teachers: []
+          agreed_compensation: 0,
+          paid_compensation: 0,
+          teachersMap: {}
         };
       }
 
-      finishedCoursesMap[row.project_id].total_hours += hours;
-      finishedCoursesMap[row.project_id].total_cost += cost;
-      finishedCoursesMap[row.project_id].teachers.push({
-        user_id: row.user_id,
-        first_name: row.first_name,
-        last_name: row.last_name,
-        teacher_name: `${row.first_name} ${row.last_name}`.trim(),
-        email: row.email || '',
-        phone: row.phone || '',
-        hourly_rate: rate,
-        assigned_hours: hours,
-        total_cost: cost
-      });
+      for (const row of ptRes.rows) {
+        const entry = finishedCoursesMap[row.project_id];
+        if (!entry) continue;
+        const hours = Number(row.assigned_hours || 0);
+        const rate = Number(row.hourly_rate || 0);
+        const agreed = Number((hours * rate).toFixed(2));
+
+        entry.total_hours += hours;
+        entry.total_cost += agreed;
+        entry.agreed_compensation += agreed;
+        finishedCoursesGrandTotalHours += hours;
+        finishedCoursesGrandAgreed += agreed;
+
+        entry.teachersMap[row.user_id] = {
+          user_id: row.user_id,
+          first_name: row.first_name,
+          last_name: row.last_name,
+          teacher_name: `${row.first_name} ${row.last_name}`.trim(),
+          email: row.email || '',
+          phone: row.phone || '',
+          hourly_rate: rate,
+          assigned_hours: hours,
+          total_cost: agreed,
+          agreed_compensation: agreed,
+          paid_compensation: 0
+        };
+      }
+
+      for (const row of tpRes.rows) {
+        const entry = finishedCoursesMap[row.project_id];
+        if (!entry) continue;
+        const paid = Number(Number(row.paid_amount || 0).toFixed(2));
+        entry.paid_compensation += paid;
+        finishedCoursesGrandPaid += paid;
+
+        if (!entry.teachersMap[row.user_id]) {
+          entry.teachersMap[row.user_id] = {
+            user_id: row.user_id,
+            first_name: row.first_name,
+            last_name: row.last_name,
+            teacher_name: `${row.first_name} ${row.last_name}`.trim(),
+            email: row.email || '',
+            phone: row.phone || '',
+            hourly_rate: 0,
+            assigned_hours: 0,
+            total_cost: 0,
+            agreed_compensation: 0,
+            paid_compensation: paid
+          };
+        } else {
+          entry.teachersMap[row.user_id].paid_compensation = Number(
+            (entry.teachersMap[row.user_id].paid_compensation + paid).toFixed(2)
+          );
+        }
+      }
     }
 
     const finishedCoursesList = Object.values(finishedCoursesMap).map(c => ({
-      ...c,
+      project_id: c.project_id,
+      title: c.title,
+      type: c.type,
+      location: c.location,
+      start_date: c.start_date,
+      end_date: c.end_date,
+      is_manually_closed: c.is_manually_closed,
+      closed_at: c.closed_at,
+      is_concluded: c.is_concluded,
+      effective_end_date: c.effective_end_date,
       total_hours: Number(c.total_hours.toFixed(2)),
-      total_cost: Number(c.total_cost.toFixed(2))
+      total_cost: Number(c.agreed_compensation.toFixed(2)),
+      agreed_compensation: Number(c.agreed_compensation.toFixed(2)),
+      paid_compensation: Number(c.paid_compensation.toFixed(2)),
+      teachers: Object.values(c.teachersMap)
     }));
 
     // 4. Note Spese Doposcuola (Mensa / Altro) nel Mese Selezionato
@@ -1255,7 +1490,9 @@ exports.getOperationalMonthlyReport = async (req, res, next) => {
         summary: {
           total_courses: finishedCoursesList.length,
           total_hours: Number(finishedCoursesGrandTotalHours.toFixed(2)),
-          total_cost: Number(finishedCoursesGrandTotalCost.toFixed(2))
+          total_cost: Number(finishedCoursesGrandAgreed.toFixed(2)),
+          agreed_compensation: Number(finishedCoursesGrandAgreed.toFixed(2)),
+          paid_compensation: Number(finishedCoursesGrandPaid.toFixed(2))
         },
         courses: finishedCoursesList
       }
