@@ -28,6 +28,9 @@ describe('Payments & Student Monthly Tariffs API Tests', () => {
       { expiresIn: '1h' }
     );
 
+    // Allinea status = 'PRESENT' sulle righe seed is_present = true di memoryDb
+    await db.query(`UPDATE attendances SET status = 'PRESENT' WHERE is_present = true`);
+
     // Usa Luigi Bianchi (44444444-4444-4444-4444-444444444444) che non ha pacchetti seed in 2026-10
     const stuRes = await db.query(
       `SELECT id FROM students WHERE id = '44444444-4444-4444-4444-444444444444'`
@@ -122,9 +125,9 @@ describe('Payments & Student Monthly Tariffs API Tests', () => {
     for (let day = 1; day <= 7; day++) {
       const dStr = `2026-10-${String(day).padStart(2, '0')}`;
       await db.query(
-        `INSERT INTO attendances (student_id, date, is_present, canteen_used)
-         VALUES ($1, $2, true, true)
-         ON CONFLICT (student_id, date) DO UPDATE SET is_present = true, canteen_used = true`,
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES ($1, $2, true, 'PRESENT', true)
+         ON CONFLICT (student_id, date) DO UPDATE SET is_present = true, status = 'PRESENT', canteen_used = true`,
         [studentId, dStr]
       );
     }
@@ -282,5 +285,246 @@ describe('Payments & Student Monthly Tariffs API Tests', () => {
     // Pulizia dello studente creato nel test
     await db.query('DELETE FROM student_monthly_tariffs WHERE student_id = $1', [chiaraId]);
     await db.query('DELETE FROM students WHERE id = $1', [chiaraId]);
+  });
+
+  describe('Cash Ledger (afterschool_payments), Unified Opening Balance, Arrears & Storno', () => {
+    let ledgerStudentId;
+    let decTariffId;
+    let janTariffId;
+    let createdMovementId;
+
+    beforeAll(async () => {
+      const stuRes = await db.query(
+        `INSERT INTO students (nome, cognome, data_nascita, luogo_nascita, residenza, scuola, giorni_abbonamento)
+         VALUES ('Luca', 'Neri', '2016-03-10', 'Bologna', 'Via Mazzini 8', 'Scuola Rodari', '{}')
+         RETURNING id`
+      );
+      ledgerStudentId = stuRes.rows[0].id;
+    });
+
+    afterAll(async () => {
+      await db.query('DELETE FROM afterschool_payments WHERE student_id = $1', [ledgerStudentId]);
+      await db.query('DELETE FROM attendances WHERE student_id = $1', [ledgerStudentId]);
+      await db.query('DELETE FROM student_monthly_settlements WHERE student_id = $1', [ledgerStudentId]);
+      await db.query('DELETE FROM student_monthly_tariffs WHERE student_id = $1', [ledgerStudentId]);
+      await db.query('DELETE FROM students WHERE id = $1', [ledgerStudentId]);
+    });
+
+    it('assigning a package creates is_paid: false and increases opening_balance.total_due without creating a cash movement', async () => {
+      const assignRes = await request(app)
+        .post('/api/payments/assign-tariff')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          year: 2026,
+          month: 12,
+          package_id: package1Id,
+          notes: 'Pacchetto dicembre non pagato'
+        });
+
+      expect(assignRes.status).toBe(201);
+      expect(assignRes.body.data.is_paid).toBe(false);
+      expect(assignRes.body.data.paid_at).toBeNull();
+      decTariffId = assignRes.body.data.id;
+
+      const billingRes = await request(app)
+        .get('/api/payments/monthly?year=2026&month=12')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(billingRes.status).toBe(200);
+
+      const stu = billingRes.body.data.students.find(s => s.student_id === ledgerStudentId);
+      expect(stu).toBeDefined();
+      expect(Array.isArray(stu.tariffs)).toBe(true);
+      expect(stu.tariffs[0].is_paid).toBe(false);
+      expect(stu.opening_balance).toBeDefined();
+      expect(stu.opening_balance.current_unpaid_packages_total).toBe(48);
+      expect(stu.opening_balance.total_due).toBe(48);
+      expect(stu.movements).toEqual([]);
+    });
+
+    it('attendances with status = PLANNED do NOT generate extra days or meals; only status = PRESENT does', async () => {
+      // 2026-11: no package assigned -> covered_days = 0
+      // Insert 1 PLANNED with canteen_used = true and 1 PRESENT with canteen_used = true
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES
+           ($1, '2026-11-05', false, 'PLANNED', true),
+           ($1, '2026-11-06', true, 'PRESENT', true)`,
+        [ledgerStudentId]
+      );
+
+      const novRes = await request(app)
+        .get('/api/payments/monthly?year=2026&month=11')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(novRes.status).toBe(200);
+
+      const stu = novRes.body.data.students.find(s => s.student_id === ledgerStudentId);
+      expect(stu.days_present).toBe(1);
+      expect(stu.extra_days_count).toBe(1);
+      expect(stu.meals_count).toBe(1);
+      expect(stu.package_alert_state).toBe('NO_PACKAGE');
+    });
+
+    it('GET /api/payments/monthly for January includes unpaid December package AND unpaid November meals in arrears and opening_balance.total_due', async () => {
+      // Assign January 2027 package as well
+      const janAssign = await request(app)
+        .post('/api/payments/assign-tariff')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          year: 2027,
+          month: 1,
+          package_id: packageOneOffId
+        });
+      expect(janAssign.status).toBe(201);
+      janTariffId = janAssign.body.data.id;
+
+      const janRes = await request(app)
+        .get('/api/payments/monthly?year=2027&month=1')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(janRes.status).toBe(200);
+
+      const stu = janRes.body.data.students.find(s => s.student_id === ledgerStudentId);
+      expect(stu.arrears).toBeDefined();
+      expect(stu.arrears.unpaid_packages.some(p => p.id === decTariffId)).toBe(true);
+      const novPeriod = stu.arrears.periods.find(p => p.year === 2026 && p.month === 11);
+      expect(novPeriod).toBeDefined();
+      expect(novPeriod.extra_days).toBe(1);
+      expect(novPeriod.extra_residual).toBe(15);
+      expect(novPeriod.meals_count).toBe(1);
+      expect(novPeriod.meals_residual).toBe(5.5);
+      expect(novPeriod.total_residual).toBe(20.5);
+
+      // Arrears = Dec package (48) + Nov extra+meals (20.5) = 68.5
+      expect(stu.arrears.total_arrears).toBe(68.5);
+      // Opening balance = Jan unpaid package (15) + arrears (68.5) = 83.5
+      expect(stu.opening_balance.current_unpaid_packages_total).toBe(15);
+      expect(stu.opening_balance.arrears_total).toBe(68.5);
+      expect(stu.opening_balance.total_due).toBe(83.5);
+    });
+
+    it('POST /api/payments/collect validates payment_date and payment_method, and settles selected whole items atomically', async () => {
+      // Missing payment_date -> 400
+      const badDateRes = await request(app)
+        .post('/api/payments/collect')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          payment_method: 'BONIFICO',
+          tariff_ids: [decTariffId]
+        });
+      expect(badDateRes.status).toBe(400);
+      expect(badDateRes.body.success).toBe(false);
+
+      // Invalid payment_method -> 400
+      const badMethodRes = await request(app)
+        .post('/api/payments/collect')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          payment_date: '2027-01-05',
+          payment_method: 'CRYPTO',
+          tariff_ids: [decTariffId]
+        });
+      expect(badMethodRes.status).toBe(400);
+      expect(badMethodRes.body.success).toBe(false);
+
+      // Valid collect: Dec package (48) + Nov meals (5.5) = 53.5
+      const collectRes = await request(app)
+        .post('/api/payments/collect')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          payment_date: '2027-01-05',
+          payment_method: 'BONIFICO',
+          receipt_reference: 'RIC-2027-001',
+          notes: 'Incasso pacchetto dic + pasti nov',
+          tariff_ids: [decTariffId],
+          meals_periods: [{ year: 2026, month: 11 }]
+        });
+
+      expect(collectRes.status).toBe(201);
+      expect(collectRes.body.success).toBe(true);
+      expect(collectRes.body.data.payment_method).toBe('BONIFICO');
+      expect(collectRes.body.data.receipt_reference).toBe('RIC-2027-001');
+      expect(Number(collectRes.body.data.total_amount)).toBe(53.5);
+      expect(collectRes.body.data.allocations.length).toBe(2);
+      createdMovementId = collectRes.body.data.id;
+
+      // Verify January opening_balance updated: Jan package (15) + Nov extra (15) = 30
+      const janAfter = await request(app)
+        .get('/api/payments/monthly?year=2027&month=1')
+        .set('Authorization', `Bearer ${adminToken}`);
+      const stu = janAfter.body.data.students.find(s => s.student_id === ledgerStudentId);
+      expect(stu.opening_balance.total_due).toBe(30);
+      expect(stu.movements.length).toBe(1);
+    });
+
+    it('Review Focus #1: after settling October meals on Nov 4, adding a new PRESENT + canteen_used=true record in October causes 1-meal residual to reappear in November opening_balance', async () => {
+      // Seed 2 PRESENT + canteen_used=true meals in October 2026
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES
+           ($1, '2026-10-12', true, 'PRESENT', true),
+           ($1, '2026-10-14', true, 'PRESENT', true)`,
+        [ledgerStudentId]
+      );
+
+      // Settle October meals on Nov 4 (2 * 5.5 = 11.00)
+      const settleOctRes = await request(app)
+        .post('/api/payments/collect')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          payment_date: '2026-11-04',
+          payment_method: 'CONTANTI',
+          meals_periods: [{ year: 2026, month: 10 }]
+        });
+      expect(settleOctRes.status).toBe(201);
+      expect(Number(settleOctRes.body.data.total_amount)).toBe(11);
+
+      // Check November: October meals residual should be 0
+      const novBefore = await request(app)
+        .get('/api/payments/monthly?year=2026&month=11')
+        .set('Authorization', `Bearer ${adminToken}`);
+      const stuBefore = novBefore.body.data.students.find(s => s.student_id === ledgerStudentId);
+      const octBefore = stuBefore.arrears.periods.find(p => p.year === 2026 && p.month === 10);
+      // Note: extra_days in Oct (2 * 15 = 30) is still unpaid, meals_residual is 0
+      expect(octBefore.meals_residual).toBe(0);
+      const dueBefore = stuBefore.opening_balance.total_due;
+
+      // Late correction: add 1 more PRESENT + canteen_used=true in October 2026
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES ($1, '2026-10-19', true, 'PRESENT', true)`,
+        [ledgerStudentId]
+      );
+
+      // Check November again: 1-meal residual (5.50) + 1 extra day (15.00) should reappear in November opening_balance!
+      const novAfter = await request(app)
+        .get('/api/payments/monthly?year=2026&month=11')
+        .set('Authorization', `Bearer ${adminToken}`);
+      const stuAfter = novAfter.body.data.students.find(s => s.student_id === ledgerStudentId);
+      const octAfter = stuAfter.arrears.periods.find(p => p.year === 2026 && p.month === 10);
+      expect(octAfter.meals_residual).toBe(5.5);
+      expect(stuAfter.opening_balance.total_due).toBe(Number((dueBefore + 15 + 5.5).toFixed(2)));
+    });
+
+    it('DELETE /api/payments/movements/:paymentId reverts is_paid to false on linked tariffs and restores residual balances', async () => {
+      const delRes = await request(app)
+        .delete(`/api/payments/movements/${createdMovementId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(delRes.status).toBe(200);
+      expect(delRes.body.success).toBe(true);
+
+      // Verify Dec tariff is back to is_paid: false and Nov meals residual (5.5) is restored
+      const janRes = await request(app)
+        .get('/api/payments/monthly?year=2027&month=1')
+        .set('Authorization', `Bearer ${adminToken}`);
+      const stu = janRes.body.data.students.find(s => s.student_id === ledgerStudentId);
+      expect(stu.arrears.unpaid_packages.some(p => p.id === decTariffId && p.is_paid === false)).toBe(true);
+      const novPeriod = stu.arrears.periods.find(p => p.year === 2026 && p.month === 11);
+      expect(novPeriod.meals_residual).toBe(5.5);
+    });
   });
 });

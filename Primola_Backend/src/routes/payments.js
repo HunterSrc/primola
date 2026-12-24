@@ -19,7 +19,13 @@ router.put('/tariffs/:assignmentId', paymentController.updateTariff);
 // Rimozione assegnazione pacchetto
 router.delete('/tariffs/:assignmentId', paymentController.removeTariff);
 
-// Saldo fine mese extra / pasti
+// Saldo fine mese extra / pasti (legacy)
 router.post('/settle', paymentController.settleMonthly);
+
+// Incasso di cassa con allocazioni atomiche su voci intere
+router.post('/collect', paymentController.collectPayment);
+
+// Storno atomico movimento di cassa
+router.delete('/movements/:paymentId', paymentController.deleteMovement);
 
 module.exports = router;

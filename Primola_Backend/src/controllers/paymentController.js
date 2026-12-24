@@ -113,6 +113,58 @@ class PaymentController {
       next(error);
     }
   }
+
+  /**
+   * POST /api/payments/collect
+   * Registra un incasso di cassa per pacchetti, extra e/o pasti
+   */
+  async collectPayment(req, res, next) {
+    try {
+      const {
+        student_id,
+        payment_date,
+        payment_method,
+        receipt_reference,
+        notes,
+        tariff_ids,
+        extra_periods,
+        meals_periods
+      } = req.body;
+
+      const result = await paymentRepo.collectPayment({
+        student_id,
+        payment_date,
+        payment_method,
+        receipt_reference,
+        notes,
+        tariff_ids,
+        extra_periods,
+        meals_periods,
+        created_by: req.user?.id || null
+      });
+
+      return sendSuccess(res, 201, result);
+    } catch (error) {
+      next(error);
+    }
+  }
+
+  /**
+   * DELETE /api/payments/movements/:paymentId
+   * Storno atomico di un movimento di cassa
+   */
+  async deleteMovement(req, res, next) {
+    try {
+      const { paymentId } = req.params;
+      const result = await paymentRepo.deletePaymentMovement(paymentId);
+      if (!result) {
+        return sendError(res, 404, 'Movimento di cassa non trovato');
+      }
+      return sendSuccess(res, 200, result);
+    } catch (error) {
+      next(error);
+    }
+  }
 }
 
 module.exports = new PaymentController();
