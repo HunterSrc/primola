@@ -74,6 +74,7 @@ describe('AfterschoolCalendarComponent', () => {
       saveAttendancesBulk: vi.fn().mockReturnValue(of({ count: 1 })),
       copyPreviousWeekStudents: vi.fn().mockReturnValue(of({ copied_count: 5 })),
       copyPreviousWeekTeachers: vi.fn().mockReturnValue(of({ copied_count: 3 })),
+      populateTypicalWeek: vi.fn().mockReturnValue(of({ week_start: '2026-10-19', inserted_count: 4, skipped_dates: [], package_warnings: [] })),
       createTeacherShift: vi.fn().mockReturnValue(of({ id: 'shift-new' })),
       updateTeacherShift: vi.fn().mockReturnValue(of({ id: 'shift-edit' })),
       deleteTeacherShift: vi.fn().mockReturnValue(of(true))
@@ -1138,6 +1139,71 @@ describe('AfterschoolCalendarComponent', () => {
 
       expect(fixture.nativeElement.textContent).not.toContain('Test error');
       expect(fixture.nativeElement.textContent).not.toContain('Test success');
+    });
+  });
+
+  describe('Milestone 1: Missing teacher warning, unconfirmed badge & Populate Typical Week', () => {
+    it('should display "Nessun docente in turno" when missing_teacher_warning is true and "X da confermare" when unconfirmed_count > 0', () => {
+      const warningSchedule: AfterschoolWeekSchedule = {
+        week_start: '2026-10-19',
+        week_end: '2026-10-23',
+        days: [
+          {
+            date: '2026-10-19',
+            day_name: 'Lunedì',
+            closure: null,
+            shifts: [],
+            students: [
+              { student_id: 1, first_name: 'Leo', last_name: 'Bianchi', status: 'PLANNED', is_present: false, has_meal: false }
+            ],
+            total_teacher_hours: 0,
+            expected_students_count: 1,
+            unconfirmed_count: 3,
+            meals_count: 0,
+            missing_teacher_warning: true
+          }
+        ]
+      };
+      mockApi.getAfterschoolWeekSchedule.mockReturnValue(of(warningSchedule));
+      component.loadWeekSchedule();
+      fixture.detectChanges();
+
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain('Nessun docente in turno');
+      expect(text).toContain('3 da confermare');
+    });
+
+    it('should show "Popola da Settimana Tipo" CTA only for ADMIN/OFFICE and display package_warnings', () => {
+      const text = fixture.nativeElement.textContent;
+      expect(text).toContain('Popola da Settimana Tipo');
+
+      const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+      mockApi.populateTypicalWeek.mockReturnValue(of({
+        week_start: '2026-10-19',
+        inserted_count: 5,
+        skipped_dates: [],
+        package_warnings: [
+          { student_id: 1, first_name: 'Leo', last_name: 'Bianchi', year: 2026, month: 10, scheduled_days: 9, covered_days: 8 }
+        ]
+      }));
+
+      component.populateTypicalWeek();
+      fixture.detectChanges();
+
+      expect(mockApi.populateTypicalWeek).toHaveBeenCalled();
+      expect(component.packageWarnings().length).toBe(1);
+      expect(fixture.nativeElement.textContent).toContain('Bianchi Leo');
+      expect(fixture.nativeElement.textContent).toContain('9/8');
+
+      // Hide CTA for TEACHER
+      mockAuth.isOfficeSig.set(false);
+      mockAuth.isAdminSig.set(false);
+      mockAuth.isTeacherSig.set(true);
+      mockAuth.canManageStudentsSig.set(false);
+      fixture.detectChanges();
+      expect(fixture.nativeElement.textContent).not.toContain('Popola da Settimana Tipo');
+
+      confirmSpy.mockRestore();
     });
   });
 });

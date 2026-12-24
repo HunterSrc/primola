@@ -32,12 +32,15 @@ describe('AttendanceDashboardComponent', () => {
 
     const canStudentsSig = signal(true);
     const canMealsSig = signal(true);
+    const isTeacherSig = signal(false);
 
     mockAuth = {
       canManageAttendanceStudents: canStudentsSig,
       canManageAttendanceMeals: canMealsSig,
+      isTeacher: isTeacherSig,
       canStudentsSig,
-      canMealsSig
+      canMealsSig,
+      isTeacherSig
     };
 
     TestBed.configureTestingModule({
@@ -72,30 +75,31 @@ describe('AttendanceDashboardComponent', () => {
     expect(mockApi.getExpectedAttendances).toHaveBeenCalledWith('2026-11-05');
   });
 
-  it('should toggle presence without resetting meal and handle negative index', () => {
+  it('should toggle presence and reset meal when switching away from PRESENT', () => {
     component.records.set([
-      { student_id: 1, first_name: 'A', last_name: 'B', is_present: true, has_meal: true }
+      { student_id: 1, first_name: 'A', last_name: 'B', status: 'PRESENT', is_present: true, has_meal: true }
     ]);
 
     // Negative index should do nothing
     component.togglePresence(-1);
     expect(component.records()[0].is_present).toBe(true);
 
-    // Disattiva presenza -> pasto rimane prenotato (true)
+    // Disattiva presenza -> status diventa ABSENT e pasto viene azzerato (false)
     component.togglePresence(0);
     expect(component.records()[0].is_present).toBe(false);
-    expect(component.records()[0].has_meal).toBe(true);
+    expect(component.records()[0].status).toBe('ABSENT');
+    expect(component.records()[0].has_meal).toBe(false);
 
     // Riattiva presenza
     component.togglePresence(0);
     expect(component.records()[0].is_present).toBe(true);
-    expect(component.records()[0].has_meal).toBe(true);
+    expect(component.records()[0].status).toBe('PRESENT');
   });
 
-  it('should toggle meal even when student is absent if user has permission, and ignore negative index', () => {
+  it('should toggle meal only when student is PRESENT and user has permission', () => {
     component.records.set([
-      { student_id: 1, first_name: 'A', last_name: 'B', is_present: true, has_meal: false },
-      { student_id: 2, first_name: 'C', last_name: 'D', is_present: false, has_meal: false }
+      { student_id: 1, first_name: 'A', last_name: 'B', status: 'PRESENT', is_present: true, has_meal: false },
+      { student_id: 2, first_name: 'C', last_name: 'D', status: 'ABSENT', is_present: false, has_meal: false }
     ]);
 
     // Negative index
@@ -108,11 +112,11 @@ describe('AttendanceDashboardComponent', () => {
     component.toggleMeal(0); // Toggle back
     expect(component.records()[0].has_meal).toBe(false);
 
-    // Modifica mensa consentita anche se studente assente
+    // Modifica mensa bloccata se studente non è PRESENT
     component.toggleMeal(1);
-    expect(component.records()[1].has_meal).toBe(true);
+    expect(component.records()[1].has_meal).toBe(false);
 
-    // Se l'utente non ha permessi mensa (es. TEACHER)
+    // Se l'utente non ha permessi mensa
     mockAuth.canMealsSig.set(false);
     component.toggleMeal(0);
     expect(component.records()[0].has_meal).toBe(false); // non muta
@@ -315,5 +319,130 @@ describe('AttendanceDashboardComponent', () => {
     expect(alertSpy).toHaveBeenCalledWith('Errore durante il salvataggio: Errore di rete');
 
     alertSpy.mockRestore();
+  });
+
+  describe('Milestone 1: 3-State Attendance, Teacher Safety UX & Shift Scoping', () => {
+    it('should render 3 explicit states (Previsto, Presente, Assente) and summary count of Da confermare', () => {
+      mockApi.getExpectedAttendances.mockReturnValue(of({
+        has_shift: true,
+        records: [
+          { student_id: 1, first_name: 'Leo', last_name: 'B', status: 'PLANNED', is_present: false, has_meal: false },
+          { student_id: 2, first_name: 'Sara', last_name: 'R', status: 'PRESENT', is_present: true, has_meal: true },
+          { student_id: 3, first_name: 'Mia', last_name: 'V', status: 'ABSENT', is_present: false, has_meal: false }
+        ]
+      }));
+
+      const fixture = TestBed.createComponent(AttendanceDashboardComponent);
+      fixture.detectChanges();
+      const text = fixture.nativeElement.textContent;
+
+      expect(text).toContain('Previsto');
+      expect(text).toContain('Presente');
+      expect(text).toContain('Assente');
+      expect(text).toContain('Da confermare');
+      expect(fixture.componentInstance.unconfirmedCount()).toBe(1);
+    });
+
+    it('should allow TEACHER to toggle meal when PRESENT and force canteen_used=false when switched to PLANNED or ABSENT', () => {
+      mockAuth.canStudentsSig.set(false);
+      mockAuth.canMealsSig.set(true);
+      mockAuth.isTeacherSig.set(true);
+
+      const fixture = TestBed.createComponent(AttendanceDashboardComponent);
+      const comp = fixture.componentInstance;
+      fixture.detectChanges();
+      comp.records.set([
+        { student_id: 1, first_name: 'Leo', last_name: 'B', status: 'PLANNED', is_present: false, has_meal: false }
+      ]);
+      fixture.detectChanges();
+
+      // Switch to PRESENT and toggle meal ON
+      comp.setStatus(0, 'PRESENT');
+      expect(comp.records()[0].status).toBe('PRESENT');
+      expect(comp.records()[0].is_present).toBe(true);
+      comp.toggleMeal(0);
+      expect(comp.records()[0].has_meal).toBe(true);
+
+      // Switch to ABSENT -> forces has_meal = false
+      comp.setStatus(0, 'ABSENT');
+      expect(comp.records()[0].status).toBe('ABSENT');
+      expect(comp.records()[0].is_present).toBe(false);
+      expect(comp.records()[0].has_meal).toBe(false);
+
+      // Switch to PRESENT -> meal ON -> switch to PLANNED -> forces has_meal = false
+      comp.setStatus(0, 'PRESENT');
+      comp.toggleMeal(0);
+      expect(comp.records()[0].has_meal).toBe(true);
+      comp.setStatus(0, 'PLANNED');
+      expect(comp.records()[0].has_meal).toBe(false);
+    });
+
+    it('should display allergy highlight, expandable Ritiro & Emergenze panel, and Extra X/Y badge (hiding NO_PACKAGE from TEACHER)', () => {
+      mockAuth.canStudentsSig.set(false);
+      mockAuth.isTeacherSig.set(true);
+
+      mockApi.getExpectedAttendances.mockReturnValue(of({
+        has_shift: true,
+        records: [
+          {
+            student_id: 1,
+            first_name: 'Leo',
+            last_name: 'Bianchi',
+            status: 'PRESENT',
+            is_present: true,
+            has_meal: true,
+            allergeni_note: 'Arachidi e lattosio',
+            main_tutor_phone: '+39 333 1112233',
+            emergency_contact: { name: 'Nonna Ada', phone: '+39 333 9998877', relation: 'Nonna' },
+            pickup_delegates: [
+              { id: 'd1', nome: 'Marco', cognome: 'Zio', documento_tipo: 'CI', documento_numero: 'AB12345' }
+            ],
+            days_present_month: 9,
+            covered_days_month: 8,
+            package_alert_state: 'OVER_PACKAGE'
+          },
+          {
+            student_id: 2,
+            first_name: 'Sara',
+            last_name: 'Rossi',
+            status: 'PLANNED',
+            is_present: false,
+            has_meal: false,
+            package_alert_state: 'NO_PACKAGE'
+          }
+        ]
+      }));
+
+      const fixture = TestBed.createComponent(AttendanceDashboardComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+      let text = fixture.nativeElement.textContent;
+
+      expect(text).toContain('Arachidi e lattosio');
+      expect(text).toContain('Extra 9/8');
+      expect(text).not.toContain('NO_PACKAGE');
+      expect(text).not.toContain('€');
+
+      // Expand Ritiro & Emergenze
+      comp.toggleSafetyDrawer(1);
+      fixture.detectChanges();
+      text = fixture.nativeElement.textContent;
+      expect(text).toContain('Ritiro & Emergenze');
+      expect(text).toContain('Zio Marco');
+      expect(text).toContain('AB12345');
+      expect(text).toContain('Nonna Ada');
+      expect(text).toContain('+39 333 9998877');
+    });
+
+    it('should render "Nessun turno assegnato per questa data" when has_shift is false', () => {
+      mockApi.getExpectedAttendances.mockReturnValue(of({ has_shift: false, records: [] }));
+
+      const fixture = TestBed.createComponent(AttendanceDashboardComponent);
+      fixture.detectChanges();
+      const text = fixture.nativeElement.textContent;
+
+      expect(fixture.componentInstance.hasShift()).toBe(false);
+      expect(text).toContain('Nessun turno assegnato per questa data');
+    });
   });
 });

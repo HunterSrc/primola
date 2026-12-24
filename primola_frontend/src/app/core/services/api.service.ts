@@ -298,10 +298,18 @@ export class ApiService {
             first_name: item.first_name,
             last_name: item.last_name,
             school: item.scuola || item.school || '',
+            main_tutor_name: item.main_tutor_name || '',
             main_tutor_phone: item.main_tutor_phone || item.tutor_phone || '',
-            is_present: !!item.is_present,
+            status: item.status ?? (item.is_present ? 'PRESENT' : 'PLANNED'),
+            is_present: item.status ? item.status === 'PRESENT' : !!item.is_present,
             has_meal: !!item.canteen_used || !!item.has_meal,
-            notes: item.notes || ''
+            notes: item.notes || '',
+            allergeni_note: item.allergeni_note || '',
+            emergency_contact: item.emergency_contact,
+            pickup_delegates: Array.isArray(item.pickup_delegates) ? item.pickup_delegates : [],
+            days_present_month: item.days_present_month,
+            covered_days_month: item.covered_days_month,
+            package_alert_state: item.package_alert_state
           }))
         };
       }),
@@ -316,13 +324,26 @@ export class ApiService {
   }
 
   saveAttendancesBulk(date: string, records: AttendanceRecord[]): Observable<{ count: number }> {
-    const payload = records.map(r => ({
-      student_id: r.student_id,
-      date,
-      is_present: !!r.is_present,
-      canteen_used: !!r.has_meal,
-      notes: r.notes || ''
-    }));
+    const payload = records.map(r => {
+      if (r.status) {
+        const isPresent = r.status === 'PRESENT';
+        return {
+          student_id: r.student_id,
+          date,
+          status: r.status,
+          is_present: isPresent,
+          canteen_used: isPresent ? !!r.has_meal : false,
+          notes: r.notes || ''
+        };
+      }
+      return {
+        student_id: r.student_id,
+        date,
+        is_present: !!r.is_present,
+        canteen_used: !!r.has_meal,
+        notes: r.notes || ''
+      };
+    });
 
     return this.http.post<ApiResponse<any>>(`${this.baseUrl}/attendances/bulk`, payload).pipe(
       map(res => ({ count: res.data?.records?.length || records.length })),

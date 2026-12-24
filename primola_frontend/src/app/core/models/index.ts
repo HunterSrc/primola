@@ -79,15 +79,40 @@ export interface Tutor {
   relationship?: string;
 }
 
+export interface PickupDelegateSummary {
+  id: string;
+  nome: string;
+  cognome: string;
+  relazione?: string;
+  telefono?: string;
+  documento_tipo?: string;
+  documento_numero: string;
+  note?: string;
+}
+
+export interface EmergencyContactSummary {
+  name?: string;
+  phone?: string;
+  relation?: string;
+}
+
 export interface AttendanceRecord {
   student_id: number | string;
   first_name: string;
   last_name: string;
   school?: string;
+  main_tutor_name?: string;
   main_tutor_phone?: string;
+  status?: 'PLANNED' | 'PRESENT' | 'ABSENT';
   is_present: boolean;
   has_meal: boolean;
   notes?: string;
+  allergeni_note?: string;
+  emergency_contact?: EmergencyContactSummary;
+  pickup_delegates?: PickupDelegateSummary[];
+  days_present_month?: number;
+  covered_days_month?: number;
+  package_alert_state?: 'OK' | 'OVER_PACKAGE' | 'NO_PACKAGE';
 }
 
 export interface ExpectedAttendancesResponse {
@@ -371,6 +396,7 @@ export interface AfterschoolStudentScheduleItem {
   first_name: string;
   last_name: string;
   school?: string;
+  status?: 'PLANNED' | 'PRESENT' | 'ABSENT';
   is_present?: boolean;
   has_meal: boolean;
   canteen_used?: boolean;
@@ -394,7 +420,12 @@ export interface AfterschoolWeekDay {
   students: AfterschoolStudentScheduleItem[];
   total_teacher_hours: number;
   expected_students_count: number;
+  present_count?: number;
+  absent_count?: number;
+  unconfirmed_count?: number;
   meals_count: number;
+  missing_teacher_warning?: boolean;
+  has_shift?: boolean;
 }
 
 export interface AfterschoolWeekSchedule {
@@ -846,10 +877,22 @@ export interface CoursesBalanceReport {
   courses: CourseBalanceReportItem[];
 }
 
+export interface PackageWarning {
+  student_id: string | number;
+  first_name: string;
+  last_name: string;
+  year: number;
+  month: number;
+  scheduled_days: number;
+  covered_days: number;
+}
+
 export interface PopulateTypicalWeekResponse {
   week_start: string;
   inserted_count?: number;
   skipped_count?: number;
+  skipped_dates?: string[];
+  package_warnings?: PackageWarning[];
   message?: string;
 }
 

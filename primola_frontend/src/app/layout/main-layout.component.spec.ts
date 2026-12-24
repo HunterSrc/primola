@@ -169,4 +169,28 @@ describe('MainLayoutComponent', () => {
     routerEvents$.next(new NavigationEnd(3, '/projects', ''));
     expect(component.openSection()).toBe('corsi');
   });
+
+  it('should hide Payments, Expenses, Anagrafica, and Admin Dashboard navigation items for TEACHER', () => {
+    mockAuthService.isAdmin.set(false);
+    mockAuthService.isOffice.set(false);
+    mockAuthService.isTeacher.set(true);
+    mockAuthService.isStaff.set(false);
+    mockAuthService.canManageUsers.set(false);
+    mockAuthService.canManageStudents.set(false);
+    fixture.detectChanges();
+
+    const links = Array.from(fixture.nativeElement.querySelectorAll('a')) as HTMLAnchorElement[];
+    const hrefs = links.map(a => a.getAttribute('routerLink') || a.getAttribute('href') || '');
+
+    expect(hrefs).toContain('/dashboard');
+    expect(hrefs).toContain('/afterschool-calendar');
+    expect(hrefs).toContain('/users');
+
+    expect(hrefs).not.toContain('/payments');
+    expect(hrefs).not.toContain('/course-payments');
+    expect(hrefs).not.toContain('/afterschool-expenses');
+    expect(hrefs).not.toContain('/anagrafica');
+    expect(hrefs).not.toContain('/course-students');
+    expect(hrefs).not.toContain('/admin/dashboard');
+  });
 });
