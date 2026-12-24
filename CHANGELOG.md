@@ -1,3 +1,12 @@
+## Release v3.3.0 - 2026-12-24
+
+- **feat(payments)**: registro movimenti di cassa doposcuola (`afterschool_payments`), saldo unificato inizio mese con arretrati multi-mese, metodo di pagamento obbligatorio, `receipt_reference` e storno atomico (D14)
+- **feat(courses,reports)**: chiusura corso corretta (`end_date < today` o chiusura manuale), spese corso, pagamenti docenti, bilancio per singolo corso e bilancio doposcuola mensile per cassa (D15)
+- **feat(arci,ui)**: scadenza tessera ARCI bloccata al `30/09` dell'anno sociale, rimozione codici interni dalla UI pacchetti e selettori anni dinamici (D16)
+- **feat(anagrafica)**: validazione tutori obbligatori, badge/filtro anagrafica incompleta, deleghe al ritiro con documento, secondo contatto emergenza, allergie in evidenza, settimana tipo opzionale e consensi firmati con PDF su volume protetto (D17)
+- **feat(attendance,calendar,rbac)**: presenze a 3 stati (`PLANNED`/`PRESENT`/`ABSENT`), spunta pasto abilitata per `TEACHER`, vista docente filtrata per turno assegnato in `teacher_shifts`, avvisi calendario e "Popola da Settimana Tipo" (D18)
+- **chore(infra)**: binding localhost su porta `8082`, volume `primola_uploads`, script Tailscale HTTPS, backup giornaliero DB+uploads su Drive, test di ripristino non distruttivo e pulizia sicura dati demo
+
 ## Release v3.1.0 - 2026-11-21
 
 - **feat(mobile)**: aggiunta vista responsive a card mobile per Elenco Corsi (`/projects`) e lista Studenti Iscritti nel Dettaglio Corso (`/projects/:id`)
