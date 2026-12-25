@@ -111,8 +111,8 @@ Lo script verifica `tailscale status`, configura `tailscale serve --bg http://12
 ## 5. Pianificazione dei Backup Giornalieri, Google Drive (`rclone`) e Restore Test
 
 Nella cartella `scripts/` sono disponibili gli script operativi di produzione:
-- `scripts/backup_daily.sh`: dump compresso PostgreSQL (`pg_dump | gzip -9`), archivio del volume `primola_uploads` (`tar czf`), retention locale (**30 giornalieri + 12 mensili**) e sync opzionale su Google Drive tramite `rclone`.
-- `scripts/verify_restore.sh`: test **non-distruttivo** di ripristino su database temporaneo `primola_restore_test` (verifica conteggi di `users`, `students`, `attendances`, `afterschool_payments`, `projects` e rimozione automatica del DB temporaneo).
+- `scripts/backup_daily.sh`: dump compresso PostgreSQL (`pg_dump | gzip -9`), archivio del volume `primola_uploads` (`tar czf`), retention locale (**14 giornalieri + 12 mensili**) e copia cifrata su Google Drive tramite `rclone copy` su remote `crypt`.
+- `scripts/verify_restore.sh`: test **non-distruttivo** di ripristino su database temporaneo `primola_restore_test` (verifica conteggi di `users`, `students`, `attendances`, `afterschool_payments`, `projects`, `audit_logs`, `board_messages`, integrità ed estrazione di `uploads_*.tar.gz`, e rimozione automatica del DB temporaneo).
 - `scripts/backup_monthly.sh` / `scripts/restore_db.sh`: utility legacy per backup/restore manuale.
 
 ### Passo 5.1: Rendere gli Script Eseguibili
@@ -123,20 +123,21 @@ chmod +x scripts/setup_tailscale_https.sh scripts/backup_daily.sh scripts/verify
 
 ### Passo 5.2: Creare la Directory di Destinazione
 ```bash
-sudo mkdir -p /var/backups/primola
-sudo chown $USER:$USER /var/backups/primola
+sudo mkdir -p /srv/backup-app
+sudo chown $USER:$USER /srv/backup-app
 ```
 
-### Passo 5.3: Configurare `rclone` per Google Drive (Consigliato)
-1. Installa `rclone` (`sudo apt-get install -y rclone`) e configura un remote chiamato ad esempio `gdrive` con `rclone config`.
-2. Imposta la variabile `RCLONE_REMOTE` (es. `RCLONE_REMOTE="gdrive:primola-backups"`). Se `RCLONE_REMOTE` non è impostata, `backup_daily.sh` esegue solo il backup locale.
+### Passo 5.3: Configurare `rclone` con Remote Cifrato (`crypt`) per Google Drive (Consigliato)
+1. Installa `rclone` (`sudo apt-get install -y rclone`) e configura prima il remote base Google Drive chiamato `gdrive` con `rclone config`.
+2. Sempre con `rclone config`, crea un secondo remote di tipo **`crypt`** (es. `gdrive-crypt`) che punti a `gdrive:primola-backups-crypt` con cifratura file e nomi file abilitata (`REQUIRE_RCLONE_CRYPT=true` è attivo di default in `backup_daily.sh` e blocca l'invio su remote non cifrati).
+3. Imposta la variabile `RCLONE_REMOTE="gdrive-crypt:"` (o `gdrive-crypt:prod`). Se `RCLONE_REMOTE` non è impostata, `backup_daily.sh` esegue solo il backup locale.
 
 ### Passo 5.4: Test Manuale del Backup e Verifica Restore
 ```bash
-# 1. Esegui un backup completo (DB + uploads)
-RCLONE_REMOTE="gdrive:primola-backups" ./scripts/backup_daily.sh
+# 1. Esegui un backup completo (DB + uploads) con copia cifrata su Drive
+RCLONE_REMOTE="gdrive-crypt:" ./scripts/backup_daily.sh
 
-# 2. Verifica in modo non-distruttivo che il dump sia ripristinabile
+# 2. Verifica in modo non-distruttivo che il dump DB e l'archivio uploads siano ripristinabili
 ./scripts/verify_restore.sh
 ```
 
@@ -148,8 +149,8 @@ crontab -e
 
 Aggiungi la riga seguente in fondo al file:
 ```cron
-# Backup giornaliero Primola alle ore 03:00 (con sync Google Drive via rclone)
-0 3 * * * RCLONE_REMOTE="gdrive:primola-backups" /bin/bash /percorso/assoluto/del/progetto/primola/scripts/backup_daily.sh >> /var/log/primola_backup.log 2>&1
+# Backup giornaliero Primola alle ore 02:00 (con copia cifrata Google Drive via rclone)
+0 2 * * * RCLONE_REMOTE="gdrive-crypt:" /bin/bash /percorso/assoluto/del/progetto/primola/scripts/backup_daily.sh >> /var/log/primola_backup.log 2>&1
 ```
 *(Sostituisci `/percorso/assoluto/del/progetto/primola` con il percorso reale sulla macchina, ad esempio `/opt/primola` o `/home/debian/primola`)*.
 

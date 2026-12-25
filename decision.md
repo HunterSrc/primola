@@ -5,7 +5,7 @@
 
 ---
 
-## Indice Riepilogativo (D1–D18)
+## Indice Riepilogativo (D1–D21)
 
 | ID | Titolo | Ambito Principale | Stato |
 |---|---|---|---|
@@ -27,6 +27,9 @@
 | **D16** | Tessera ARCI Fissa 30/09, Codici Interni & Anni Dinamici | Anagrafica Doposcuola & Corsi, Pacchetti, Selettori Anno | Approvata |
 | **D17** | Anagrafica Minori, Deleghe al Ritiro & Consensi PDF | `students`, `student_pickup_delegates`, `student_consents` | Approvata |
 | **D18** | Presenze a 3 Stati, Settimana Tipo & Vista Docente Ridotta | `attendances.status`, Calendario, Appello & Privacy Minori | Approvata |
+| **D19** | Registro Audit Log & Tracciabilità Operazioni Critiche | `audit_logs`, Sicurezza & Governance | Approvata |
+| **D20** | Bacheca Comunicazioni & Presa Visione | `board_messages`, `board_message_reads` | Approvata |
+| **D21** | Sicurezza Utenti, Go-Live Fixes & Backup Cifrato | `users`, `afterschool_expenses`, `closure_days`, `scripts/` | Approvata |
 
 ---
 
@@ -318,6 +321,49 @@ Il menu a tendina per la selezione dell'insegnante nei turni doposcuola in `/aft
 
 ---
 
+## D19 — Registro Audit Log & Tracciabilità Operazioni Critiche
+
+### Decisione
+1. Viene introdotta la tabella `audit_logs` per tracciare in modo persistente e consultabile le operazioni critiche di sistema (gestione utenti, pagamenti/storni, spese, chiusure, modifiche anagrafiche rilevanti).
+2. Ogni record registra attore (`actor_user_id`, `actor_name`, `actor_role`), entità (`entity_type`, `entity_id`), azione (`action`), sintesi leggibile (`summary`), dettagli strutturati (`details JSONB`) e timestamp (`created_at`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/018_golive_fixes_audit_and_board.sql`, `audit_logs`.
+
+---
+
+## D20 — Bacheca Comunicazioni & Presa Visione
+
+### Decisione
+1. Viene introdotta la bacheca interna `board_messages` per comunicazioni operative mirate per perimetro (`target_scope` tra `'ALL_STAFF'`, `'OFFICE_ONLY'`, `'SINGLE_USER'`, `'SHIFT_DATE'`) con ciclo di gestione (`workflow_status` tra `'INFO'`, `'DA_GESTIRE'`, `'RISOLTO'`, `resolved_by`, `resolved_at`).
+2. La presa visione individuale è tracciata tramite `board_message_reads` (`PRIMARY KEY (message_id, user_id)`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/018_golive_fixes_audit_and_board.sql`, `board_messages`, `board_message_reads`.
+
+---
+
+## D21 — Sicurezza Utenti, Go-Live Fixes & Backup Cifrato
+
+### Decisione
+1. **Ciclo Password & Disabilitazione Utenti (`users`)**:
+   - Aggiunti `password_reset_requested_at` e `must_change_password` (default `false`), ed esteso `status` per supportare `'DISABLED'` (`'PENDING'`, `'APPROVED'`, `'REJECTED'`, `'DISABLED'`) nel pieno rispetto della tutela **D10**.
+2. **Allineamento Dati Pre-Go-Live (Migrazione `018`)**:
+   - Aggiunto `receipt_reference` su `afterschool_expenses`.
+   - Normalizzazione idempotente delle tessere ARCI (`possiede_tessera = true`) su `students` e `course_students` (`YYYY-09-30` e anno sociale coerente con D16).
+   - Riallineamento dei movimenti backfill `'STORICO'` (`'Migrazione storico pre-v3.3'`) collegati ad allocazioni `PACKAGE` alla data `make_date(ref_year, ref_month, 1)`.
+   - Precaricamento idempotente delle vacanze scolastiche 2026/2027 (`2026-12-23..2027-01-05` e `2027-03-25..2027-03-30`, esclusi weekend e festività nazionali) in `closure_days`.
+3. **Backup Cifrato, Verifica Restore & Pulizia Demo**:
+   - `scripts/backup_daily.sh`: `BACKUP_DIR=/srv/backup-app`, retention `14` giorni daily + `12` mesi monthly, cron alle `02:00`, verifica obbligatoria `REQUIRE_RCLONE_CRYPT=true` (solo remote `crypt`) con `rclone copy` (mai `sync`).
+   - `scripts/verify_restore.sh`: verifica anche integrità/estrazione di `uploads_*.tar.gz` e i conteggi di `audit_logs` e `board_messages`.
+   - `scripts/cleanup_demo_data.sh`: verifica un `ADMIN` reale `APPROVED` tramite `user_groups`/`groups`, rimuove `Rossi Mario` anche da `course_students`, ripulisce telefoni `'nn'`/`'N/D'` su `course_students`/`users` e segnala eventuali `tutors` con `'nn'`/`'N/D'`.
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/018_golive_fixes_audit_and_board.sql`, `db_schema.sql`, `init_full_db.sql`, `src/config/memoryDb.js`.
+- Infra & Docs: `scripts/backup_daily.sh`, `scripts/verify_restore.sh`, `scripts/cleanup_demo_data.sh`, `docs/setup_docker_debian.md`.
+
+---
+
 ## D18 — Presenze a 3 Stati, Settimana Tipo & Vista Docente Ridotta (agg. D6a, D13)
 
 ### Decisione
@@ -334,4 +380,47 @@ Il menu a tendina per la selezione dell'insegnante nei turni doposcuola in `/aft
 
 ### Riferimenti Tecnici
 - Database: `Primola_Backend/db/migrations/017_student_minors_data_and_attendance_status.sql`.
+
+---
+
+## D19 — Registro Audit Log & Tracciabilità Operazioni Critiche
+
+### Decisione
+1. Viene introdotta la tabella `audit_logs` per tracciare in modo persistente e consultabile le operazioni critiche di sistema (gestione utenti, pagamenti/storni, spese, chiusure, modifiche anagrafiche rilevanti).
+2. Ogni record registra attore (`actor_user_id`, `actor_name`, `actor_role`), entità (`entity_type`, `entity_id`), azione (`action`), sintesi leggibile (`summary`), dettagli strutturati (`details JSONB`) e timestamp (`created_at`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/018_golive_fixes_audit_and_board.sql`, `audit_logs`.
+
+---
+
+## D20 — Bacheca Comunicazioni & Presa Visione
+
+### Decisione
+1. Viene introdotta la bacheca interna `board_messages` per comunicazioni operative mirate per perimetro (`target_scope` tra `'ALL_STAFF'`, `'OFFICE_ONLY'`, `'SINGLE_USER'`, `'SHIFT_DATE'`) con ciclo di gestione (`workflow_status` tra `'INFO'`, `'DA_GESTIRE'`, `'RISOLTO'`, `resolved_by`, `resolved_at`).
+2. La presa visione individuale è tracciata tramite `board_message_reads` (`PRIMARY KEY (message_id, user_id)`).
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/018_golive_fixes_audit_and_board.sql`, `board_messages`, `board_message_reads`.
+
+---
+
+## D21 — Sicurezza Utenti, Go-Live Fixes & Backup Cifrato
+
+### Decisione
+1. **Ciclo Password & Disabilitazione Utenti (`users`)**:
+   - Aggiunti `password_reset_requested_at` e `must_change_password` (default `false`), ed esteso `status` per supportare `'DISABLED'` (`'PENDING'`, `'APPROVED'`, `'REJECTED'`, `'DISABLED'`) nel pieno rispetto della tutela **D10**.
+2. **Allineamento Dati Pre-Go-Live (Migrazione `018`)**:
+   - Aggiunto `receipt_reference` su `afterschool_expenses`.
+   - Normalizzazione idempotente delle tessere ARCI (`possiede_tessera = true`) su `students` e `course_students` (`YYYY-09-30` e anno sociale coerente con D16).
+   - Riallineamento dei movimenti backfill `'STORICO'` (`'Migrazione storico pre-v3.3'`) collegati ad allocazioni `PACKAGE` alla data `make_date(ref_year, ref_month, 1)`.
+   - Precaricamento idempotente delle vacanze scolastiche 2026/2027 (`2026-12-23..2027-01-05` e `2027-03-25..2027-03-30`, esclusi weekend e festività nazionali) in `closure_days`.
+3. **Backup Cifrato, Verifica Restore & Pulizia Demo**:
+   - `scripts/backup_daily.sh`: `BACKUP_DIR=/srv/backup-app`, retention `14` giorni daily + `12` mesi monthly, cron alle `02:00`, verifica obbligatoria `REQUIRE_RCLONE_CRYPT=true` (solo remote `crypt`) con `rclone copy` (mai `sync`).
+   - `scripts/verify_restore.sh`: verifica anche integrità/estrazione di `uploads_*.tar.gz` e i conteggi di `audit_logs` e `board_messages`.
+   - `scripts/cleanup_demo_data.sh`: verifica un `ADMIN` reale `APPROVED` tramite `user_groups`/`groups`, rimuove `Rossi Mario` anche da `course_students`, ripulisce telefoni `'nn'`/`'N/D'` su `course_students`/`users` e segnala eventuali `tutors` con `'nn'`/`'N/D'`.
+
+### Riferimenti Tecnici
+- Database: `Primola_Backend/db/migrations/018_golive_fixes_audit_and_board.sql`, `db_schema.sql`, `init_full_db.sql`, `src/config/memoryDb.js`.
+- Infra & Docs: `scripts/backup_daily.sh`, `scripts/verify_restore.sh`, `scripts/cleanup_demo_data.sh`, `docs/setup_docker_debian.md`.
 

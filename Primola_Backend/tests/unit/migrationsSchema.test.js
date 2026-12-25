@@ -104,4 +104,55 @@ describe('Migrations 016 & 017 Schema Compatibility in memoryDb', () => {
       )
     ).rejects.toThrow();
   });
+
+  it('should expose all new tables, columns, and preloaded closures from migration 018', async () => {
+    const tables018 = ['audit_logs', 'board_messages', 'board_message_reads'];
+    for (const table of tables018) {
+      const res = await pool.query(`SELECT COUNT(*)::int AS cnt FROM ${table}`);
+      expect(res.rows[0].cnt).toBeGreaterThanOrEqual(0);
+    }
+
+    const expenseCols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'afterschool_expenses' AND column_name = 'receipt_reference'`
+    );
+    expect(expenseCols.rows).toHaveLength(1);
+
+    const userCols = await pool.query(
+      `SELECT column_name FROM information_schema.columns WHERE table_name = 'users' AND column_name IN ('password_reset_requested_at', 'must_change_password')`
+    );
+    expect(userCols.rows).toHaveLength(2);
+
+    const userInsert = await pool.query(
+      `INSERT INTO users (email, password_hash, nome, cognome, role, status)
+       VALUES ('disabled.test@primola.it', 'hash', 'Disabled', 'User', 'TEACHER', 'DISABLED')
+       RETURNING status, must_change_password, password_reset_requested_at`
+    );
+    expect(userInsert.rows[0].status).toBe('DISABLED');
+    expect(userInsert.rows[0].must_change_password).toBe(false);
+    expect(userInsert.rows[0].password_reset_requested_at).toBeNull();
+
+    await expect(
+      pool.query(
+        `INSERT INTO users (email, password_hash, nome, status) VALUES ('bad.status@primola.it', 'hash', 'Bad', 'UNKNOWN')`
+      )
+    ).rejects.toThrow();
+
+    await expect(
+      pool.query(
+        `INSERT INTO board_messages (target_scope, title, body) VALUES ('INVALID_SCOPE', 'T', 'B')`
+      )
+    ).rejects.toThrow();
+
+    await expect(
+      pool.query(
+        `INSERT INTO board_messages (target_scope, title, body, workflow_status) VALUES ('ALL_STAFF', 'T', 'B', 'INVALID_STATUS')`
+      )
+    ).rejects.toThrow();
+
+    const closures = await pool.query(
+      `SELECT date AS d FROM closure_days WHERE date IN ('2026-12-23', '2026-12-25', '2027-01-05', '2027-03-29', '2027-03-30') ORDER BY date`
+    );
+    const dates = closures.rows.map((r) => new Date(r.d).toISOString().slice(0, 10));
+    expect(dates).toEqual(['2026-12-23', '2027-01-05', '2027-03-30']);
+  });
 });

@@ -6,10 +6,10 @@ Questo file viene letto da Antigravity per garantire continuità di standard, si
 
 ## 0. Fonte Autorevole delle Decisioni (`decision.md`)
 
-- Il file [`decision.md`](../decision.md) nella root del repository (`D:\Projects\primola\decision.md`) è il **registro ufficiale e autorevole** delle decisioni architetturali, funzionali, RBAC e di dominio concordate per Primola (**D1–D10**).
+- Il file [`decision.md`](../decision.md) nella root del repository (`D:\Projects\primola\decision.md`) è il **registro ufficiale e autorevole** delle decisioni architetturali, funzionali, RBAC e di dominio concordate per Primola (**D1–D21**).
 - **Regola obbligatoria per tutti gli agenti**:
   1. **Leggere `decision.md`** prima di implementare o modificare qualsiasi flusso applicativo, query, endpoint, controllo RBAC o schermata UI.
-  2. **Rispettare integralmente le decisioni D1–D10** documentate in `decision.md` senza reintrodurre logiche deprecate (`doposcuola_daily_fee`, modifica manuale `presenze_pagate`, pre-attivazione pasti da `pasti_settimanali`/`giorni_mensa`, ecc.).
+  2. **Rispettare integralmente le decisioni D1–D21** documentate in `decision.md` senza reintrodurre logiche deprecate (`doposcuola_daily_fee`, modifica manuale `presenze_pagate`, pre-attivazione pasti da `pasti_settimanali`/`giorni_mensa`, ecc.).
   3. **Aggiornare `decision.md`** contestualmente ogniqualvolta venga presa, estesa o modificata una decisione architetturale o di flusso operativo.
 
 ---
@@ -17,10 +17,10 @@ Questo file viene letto da Antigravity per garantire continuità di standard, si
 ## Linee Guida Architetturali
 
 1. **Monorepo Structure**:
-   - `decision.md`: Registro delle decisioni architetturali e funzionali (`D1`–`D9`).
+   - `decision.md`: Registro delle decisioni architetturali e funzionali (`D1`–`D21`).
    - `Primola_Backend`: Node.js + Express + `pg` + Swagger (supporta PostgreSQL 15/16 e modalità in-memory `pg-mem` tramite `USE_MEMORY_DB=true`).
    - `primola_frontend`: Angular 19+ (Standalone components, Signals/RxJS) + Tailwind CSS + Vitest.
-   - `Primola_Backend/db`: Script DDL (`db_schema.sql`), DML di seed (`db_seed.sql`) e migrazioni SQL (`migrations/001`–`010`).
+   - `Primola_Backend/db`: Script DDL (`db_schema.sql`), DML di seed (`db_seed.sql`) e migrazioni SQL (`migrations/001`–`018`).
    - `docs/`: Documentazione di business (`ANALISI_FUNZIONALE.md`), DB (`tech_summary_db.md`), manuale d'uso (`manuale_uso/MANUALE_USO.md`) e handover (`HANDOVER_ANTIGRAVITY.md`).
 
 2. **Backend API Standard & Sicurezza**:
@@ -62,7 +62,8 @@ Questo file viene letto da Antigravity per garantire continuità di standard, si
 7. **Politica di Sicurezza Database, Backup Preventivo & Tutela Utenti (D10)**:
    - **Backup Preventivo Obbligatorio**: Prima di applicare qualsiasi migrazione SQL, seed, operazione DDL/DML strutturale o cancellazione dati sul database (locale o remoto), **DEVE SEMPRE** essere eseguito un dump di backup preventivo (`backups/primola_backup_YYYYMMDD_HHmmss.sql`). Gli script di deployment `scripts/deploy.ps1` e `scripts/deploy.sh` invocano automaticamente `Backup-Db` / `backup_db` prima di applicare qualsiasi migrazione con `-Target migrate`.
    - **Tutela Assoluta delle Anagrafiche Utenti**: Gli utenti (`users`, `user_groups`, `groups`) **non devono MAI essere cancellati, troncati o azzerati** durante operazioni di seed o pulizia dati.
-   - **Isolamento delle Operazioni di Reset**: Operazioni di reset o rigenerazione dati operativi (es. iscritti, presenze, pasti) devono limitare i comandi `DELETE` unicamente alle tabelle di dominio pertinenti (`students`, `tutors`, `attendances`), lasciando sempre intatto il patrimonio anagrafico degli utenti e dei ruoli RBAC.
+   - **Isolamento delle Operazioni di Reset**: Operazioni di reset o rigenerazione dati operativi (es. iscritti, presenze, pasti) devono limitare i comandi `DELETE` unicamente alle tabelle di dominio pertinenti (`students`, `tutors`, `attendances`), lasciando sempre intatto il patrimonio anagrafico degli utenti e dei ruoli RBAC (stati `PENDING`, `APPROVED`, `REJECTED`, `DISABLED`).
+   - **Audit, Bacheca & Backup Cifrati (D19–D21)**: Le operazioni critiche vengono tracciate in `audit_logs`, le comunicazioni operative passano da `board_messages`/`board_message_reads`, e i backup giornalieri usano `/srv/backup-app` (14 giorni daily / 12 mesi monthly) con `rclone copy` su remote `crypt` (`REQUIRE_RCLONE_CRYPT=true`).
 
 8. **Orchestrazione Piani e Sviluppo tramite Swarm**:
    - Ogni volta che viene elaborato un piano di implementazione (`/plan`) e si procede all'esecuzione, **includere sempre nel piano la strategia di esecuzione tramite `swarm`** e utilizzare lo strumento `swarm` per parallelizzare le attività indipendenti (es. Database/Docs, Backend, Frontend, Verifier) ottimizzando i tempi di sviluppo e verifica.

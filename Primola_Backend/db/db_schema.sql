@@ -29,6 +29,9 @@ CREATE TABLE users (
     nome VARCHAR(100) NOT NULL,
     cognome VARCHAR(100),
     role VARCHAR(50) NOT NULL DEFAULT 'STAFF',
+    status VARCHAR(20) NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'DISABLED')),
+    password_reset_requested_at TIMESTAMPTZ,
+    must_change_password BOOLEAN NOT NULL DEFAULT false,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
@@ -206,6 +209,7 @@ CREATE TABLE IF NOT EXISTS afterschool_expenses (
     category VARCHAR(20) NOT NULL CHECK (category IN ('MENSA', 'ALTRO')),
     amount NUMERIC(10, 2) NOT NULL CHECK (amount >= 0),
     description TEXT DEFAULT '',
+    receipt_reference VARCHAR(120),
     created_by UUID REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
@@ -521,5 +525,60 @@ BEFORE UPDATE ON student_consents
 FOR EACH ROW EXECUTE FUNCTION set_updated_at();
 
 CREATE INDEX IF NOT EXISTS idx_student_consents_student ON student_consents(student_id);
+
+-- ==========================================
+-- TABELLA: audit_logs (018 / D19)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    actor_name VARCHAR(150),
+    actor_role VARCHAR(30),
+    entity_type VARCHAR(50) NOT NULL,
+    entity_id VARCHAR(100),
+    action VARCHAR(40) NOT NULL,
+    summary TEXT NOT NULL,
+    details JSONB DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_entity ON audit_logs(entity_type, entity_id);
+CREATE INDEX IF NOT EXISTS idx_audit_logs_actor ON audit_logs(actor_user_id);
+
+-- ==========================================
+-- TABELLE: board_messages & board_message_reads (018 / D20)
+-- ==========================================
+CREATE TABLE IF NOT EXISTS board_messages (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    author_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    target_scope VARCHAR(30) NOT NULL CHECK (target_scope IN ('ALL_STAFF', 'OFFICE_ONLY', 'SINGLE_USER', 'SHIFT_DATE')),
+    target_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    target_shift_date DATE,
+    title VARCHAR(200) NOT NULL,
+    body TEXT NOT NULL,
+    workflow_status VARCHAR(20) NOT NULL DEFAULT 'DA_GESTIRE' CHECK (workflow_status IN ('INFO', 'DA_GESTIRE', 'RISOLTO')),
+    resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    resolved_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ DEFAULT NOW(),
+    updated_at TIMESTAMPTZ DEFAULT NOW()
+);
+
+CREATE TRIGGER tg_board_messages_updated_at
+BEFORE UPDATE ON board_messages
+FOR EACH ROW EXECUTE FUNCTION set_updated_at();
+
+CREATE INDEX IF NOT EXISTS idx_board_messages_scope ON board_messages(target_scope);
+CREATE INDEX IF NOT EXISTS idx_board_messages_target_user ON board_messages(target_user_id);
+CREATE INDEX IF NOT EXISTS idx_board_messages_shift_date ON board_messages(target_shift_date);
+CREATE INDEX IF NOT EXISTS idx_board_messages_status ON board_messages(workflow_status);
+CREATE INDEX IF NOT EXISTS idx_board_messages_created_at ON board_messages(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS board_message_reads (
+    message_id UUID REFERENCES board_messages(id) ON DELETE CASCADE,
+    user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+    read_at TIMESTAMPTZ DEFAULT NOW(),
+    PRIMARY KEY (message_id, user_id)
+);
 
 

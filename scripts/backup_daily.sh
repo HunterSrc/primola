@@ -2,17 +2,18 @@
 set -euo pipefail
 
 # ==============================================================================
-# Backup Giornaliero Primola: PostgreSQL + Volume PDF Consensi + Sync Google Drive
-# Retention locale: 30 giornalieri + 12 mensili (il 1° del mese)
-# Sync opzionale su Google Drive via rclone se RCLONE_REMOTE e impostato
+# Backup Giornaliero Primola: PostgreSQL + Volume PDF Consensi + Copy Google Drive
+# Retention locale: 14 giornalieri + 12 mensili (il 1° del mese)
+# Sync opzionale su Google Drive via rclone copy (con verifica remote crypt)
 # ==============================================================================
 
-BACKUP_DIR="${BACKUP_DIR:-/var/backups/primola}"
+BACKUP_DIR="${BACKUP_DIR:-/srv/backup-app}"
 CONTAINER_NAME="${CONTAINER_NAME:-primola_postgres}"
 DB_NAME="${DB_NAME:-primola}"
 DB_USER="${DB_USER:-postgres}"
 UPLOADS_VOLUME="${UPLOADS_VOLUME:-primola_uploads}"
 RCLONE_REMOTE="${RCLONE_REMOTE:-}"
+REQUIRE_RCLONE_CRYPT="${REQUIRE_RCLONE_CRYPT:-true}"
 
 DAILY_DIR="${BACKUP_DIR}/daily"
 MONTHLY_DIR="${BACKUP_DIR}/monthly"
@@ -64,32 +65,40 @@ if [ "${DAY_OF_MONTH}" = "01" ]; then
   fi
 fi
 
-# 4. Retention locale: 30 giorni per daily, 365 giorni (12 mesi) per monthly
-echo "[$(date '+%Y-%m-%d %H:%M:%S')] Applicazione retention locale (30 daily / 12 monthly)..."
-find "${DAILY_DIR}" -type f \( -name "${DB_NAME}_*.sql.gz" -o -name "uploads_*.tar.gz" \) -mtime +30 -delete
+# 4. Retention locale: 14 giorni per daily, 365 giorni (12 mesi) per monthly
+echo "[$(date '+%Y-%m-%d %H:%M:%S')] Applicazione retention locale (14 daily / 12 monthly)..."
+find "${DAILY_DIR}" -type f \( -name "${DB_NAME}_*.sql.gz" -o -name "uploads_*.tar.gz" \) -mtime +14 -delete
 find "${MONTHLY_DIR}" -type f \( -name "${DB_NAME}_*.sql.gz" -o -name "uploads_*.tar.gz" \) -mtime +365 -delete
 
-# 5. Sync opzionale su Google Drive via rclone
+# 5. Copia opzionale su Google Drive via rclone (mai rclone sync)
 if [ -n "${RCLONE_REMOTE}" ]; then
   if ! command -v rclone >/dev/null 2>&1; then
     echo "[ERRORE] RCLONE_REMOTE='${RCLONE_REMOTE}' configurato ma 'rclone' non e installato!" >&2
     exit 1
   fi
-  echo "[$(date '+%Y-%m-%d %H:%M:%S')] Sincronizzazione rclone verso '${RCLONE_REMOTE}/daily'..."
-  if ! rclone copy "${DAILY_DIR}" "${RCLONE_REMOTE}/daily" --log-level ERROR; then
-    echo "[ERRORE] Sincronizzazione rclone (daily) fallita verso '${RCLONE_REMOTE}/daily'!" >&2
-    exit 1
-  fi
-  if [ "${DAY_OF_MONTH}" = "01" ]; then
-    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Sincronizzazione rclone verso '${RCLONE_REMOTE}/monthly'..."
-    if ! rclone copy "${MONTHLY_DIR}" "${RCLONE_REMOTE}/monthly" --log-level ERROR; then
-      echo "[ERRORE] Sincronizzazione rclone (monthly) fallita verso '${RCLONE_REMOTE}/monthly'!" >&2
+  if [ "${REQUIRE_RCLONE_CRYPT}" = "true" ]; then
+    REMOTE_NAME="${RCLONE_REMOTE%%:*}"
+    if ! rclone config show "${REMOTE_NAME}" 2>/dev/null | grep -qiE '^\s*type\s*=\s*crypt\b'; then
+      echo "[ERRORE] Il remote rclone '${REMOTE_NAME}' non e di tipo 'crypt' (REQUIRE_RCLONE_CRYPT=true)!" >&2
+      echo "Configura un remote cifrato rclone crypt oppure imposta REQUIRE_RCLONE_CRYPT=false solo per test locali." >&2
       exit 1
     fi
   fi
-  echo "[$(date '+%Y-%m-%d %H:%M:%S')] Sincronizzazione rclone completata."
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] Copia rclone verso '${RCLONE_REMOTE}/daily'..."
+  if ! rclone copy "${DAILY_DIR}" "${RCLONE_REMOTE}/daily" --log-level ERROR; then
+    echo "[ERRORE] Copia rclone (daily) fallita verso '${RCLONE_REMOTE}/daily'!" >&2
+    exit 1
+  fi
+  if [ "${DAY_OF_MONTH}" = "01" ]; then
+    echo "[$(date '+%Y-%m-%d %H:%M:%S')] Copia rclone verso '${RCLONE_REMOTE}/monthly'..."
+    if ! rclone copy "${MONTHLY_DIR}" "${RCLONE_REMOTE}/monthly" --log-level ERROR; then
+      echo "[ERRORE] Copia rclone (monthly) fallita verso '${RCLONE_REMOTE}/monthly'!" >&2
+      exit 1
+    fi
+  fi
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] Copia rclone completata."
 else
-  echo "[$(date '+%Y-%m-%d %H:%M:%S')] RCLONE_REMOTE non impostato: sync Google Drive saltato."
+  echo "[$(date '+%Y-%m-%d %H:%M:%S')] RCLONE_REMOTE non impostato: copia Google Drive saltata."
 fi
 
 echo "[$(date '+%Y-%m-%d %H:%M:%S')] Backup giornaliero completato con successo."

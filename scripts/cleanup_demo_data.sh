@@ -42,9 +42,15 @@ if ! docker ps --format '{{.Names}}' | grep -q "^${CONTAINER_NAME}$"; then
 fi
 
 # Controllo preliminare obbligatorio (Review Focus #5):
-# Deve esistere almeno 1 utente ADMIN attivo diverso da admin@primola.it
+# Deve esistere almeno 1 utente ADMIN APPROVED reale (via user_groups/groups) diverso da admin@primola.it
 REAL_ADMIN_COUNT=$(docker exec "${CONTAINER_NAME}" psql -U "${DB_USER}" -d "${DB_NAME}" -tAc \
-  "SELECT COUNT(*) FROM users WHERE UPPER(role) = 'ADMIN' AND LOWER(email) <> 'admin@primola.it';" | tr -d '[:space:]')
+  "SELECT COUNT(DISTINCT u.id)
+   FROM users u
+   JOIN user_groups ug ON ug.user_id = u.id
+   JOIN groups g ON g.name = ug.group_name
+   WHERE UPPER(g.name) = 'ADMIN'
+     AND UPPER(COALESCE(u.status, 'APPROVED')) = 'APPROVED'
+     AND LOWER(u.email) <> 'admin@primola.it';" | tr -d '[:space:]')
 
 if ! [[ "${REAL_ADMIN_COUNT}" =~ ^[0-9]+$ ]]; then
   echo "[ERRORE] Impossibile verificare il numero di utenti ADMIN nel database." >&2
@@ -72,9 +78,28 @@ FROM students
 WHERE (LOWER(TRIM(cognome)) = 'rossi' AND LOWER(TRIM(nome)) = 'mario')
    OR (LOWER(TRIM(nome)) = 'rossi' AND LOWER(TRIM(cognome)) = 'mario')
 UNION ALL
+SELECT 'course_student' AS tipo, id::text, cognome || ' ' || nome AS dettaglio
+FROM course_students
+WHERE (LOWER(TRIM(cognome)) = 'rossi' AND LOWER(TRIM(nome)) = 'mario')
+   OR (LOWER(TRIM(nome)) = 'rossi' AND LOWER(TRIM(cognome)) = 'mario')
+UNION ALL
 SELECT 'project' AS tipo, id::text, title AS dettaglio
 FROM projects
 WHERE LOWER(TRIM(title)) IN ('brcciali macrame', 'bracciali macrame', 'brcciali macramè', 'bracciali macramè');
+"
+  echo "[DRY-RUN] Anteprima telefoni segnaposto ('nn' / 'N/D') da ripulire (course_students/users) e segnalazione tutors:"
+  docker exec "${CONTAINER_NAME}" psql -U "${DB_USER}" -d "${DB_NAME}" -c "
+SELECT 'course_students_phone_cleanup' AS tipo, id::text, cognome || ' ' || nome || ' (' || COALESCE(telefono, '') || ')' AS dettaglio
+FROM course_students
+WHERE LOWER(TRIM(COALESCE(telefono, ''))) IN ('nn', 'n/d')
+UNION ALL
+SELECT 'users_phone_cleanup' AS tipo, id::text, email || ' (' || COALESCE(phone, '') || ')' AS dettaglio
+FROM users
+WHERE LOWER(TRIM(COALESCE(phone, ''))) IN ('nn', 'n/d')
+UNION ALL
+SELECT 'tutor_phone_report_only' AS tipo, id::text, cognome || ' ' || nome || ' (' || COALESCE(telefono, '') || ')' AS dettaglio
+FROM tutors
+WHERE LOWER(TRIM(COALESCE(telefono, ''))) IN ('nn', 'n/d');
 "
   echo "[DRY-RUN] Nessuna modifica applicata. Esegui con '--execute' per procedere."
   exit 0
@@ -95,13 +120,32 @@ DELETE FROM students
 WHERE (LOWER(TRIM(cognome)) = 'rossi' AND LOWER(TRIM(nome)) = 'mario')
    OR (LOWER(TRIM(nome)) = 'rossi' AND LOWER(TRIM(cognome)) = 'mario');
 
+DELETE FROM course_students
+WHERE (LOWER(TRIM(cognome)) = 'rossi' AND LOWER(TRIM(nome)) = 'mario')
+   OR (LOWER(TRIM(nome)) = 'rossi' AND LOWER(TRIM(cognome)) = 'mario');
+
 DELETE FROM projects
 WHERE LOWER(TRIM(title)) IN ('brcciali macrame', 'bracciali macrame', 'brcciali macramè', 'bracciali macramè');
 
 DELETE FROM users
 WHERE LOWER(email) IN ('admin@primola.it', 'staff@primola.it');
 
+UPDATE course_students
+SET telefono = ''
+WHERE LOWER(TRIM(COALESCE(telefono, ''))) IN ('nn', 'n/d');
+
+UPDATE users
+SET phone = ''
+WHERE LOWER(TRIM(COALESCE(phone, ''))) IN ('nn', 'n/d');
+
 COMMIT;
 SQL
+
+echo "[INFO] Verifica eventuali tutor con telefono 'nn' o 'N/D' (solo segnalazione per bonifica manuale):"
+docker exec "${CONTAINER_NAME}" psql -U "${DB_USER}" -d "${DB_NAME}" -c "
+SELECT id::text, student_id::text, cognome, nome, telefono
+FROM tutors
+WHERE LOWER(TRIM(COALESCE(telefono, ''))) IN ('nn', 'n/d');
+"
 
 echo "[EXECUTE] Pulizia dati demo completata con successo."

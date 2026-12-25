@@ -127,7 +127,9 @@ function createMemoryPostgres() {
       nome VARCHAR(100),
       cognome VARCHAR(100),
       role VARCHAR(50) DEFAULT 'ADMIN',
-      status VARCHAR(20) DEFAULT 'APPROVED',
+      status VARCHAR(20) NOT NULL DEFAULT 'APPROVED' CHECK (status IN ('PENDING', 'APPROVED', 'REJECTED', 'DISABLED')),
+      password_reset_requested_at TIMESTAMPTZ,
+      must_change_password BOOLEAN NOT NULL DEFAULT false,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
     );
@@ -289,6 +291,7 @@ function createMemoryPostgres() {
       category VARCHAR(20) NOT NULL,
       amount NUMERIC(10, 2) NOT NULL DEFAULT 0.00,
       description TEXT DEFAULT '',
+      receipt_reference VARCHAR(120),
       created_by UUID,
       created_at TIMESTAMP DEFAULT NOW(),
       updated_at TIMESTAMP DEFAULT NOW()
@@ -418,6 +421,56 @@ function createMemoryPostgres() {
       updated_at TIMESTAMP DEFAULT NOW(),
       UNIQUE(student_id, consent_type)
     );
+
+    CREATE TABLE IF NOT EXISTS audit_logs (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      actor_name VARCHAR(150),
+      actor_role VARCHAR(30),
+      entity_type VARCHAR(50) NOT NULL,
+      entity_id VARCHAR(100),
+      action VARCHAR(40) NOT NULL,
+      summary TEXT NOT NULL,
+      details JSONB DEFAULT '{}'::jsonb,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS board_messages (
+      id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+      author_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      target_scope VARCHAR(30) NOT NULL CHECK (target_scope IN ('ALL_STAFF', 'OFFICE_ONLY', 'SINGLE_USER', 'SHIFT_DATE')),
+      target_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+      target_shift_date DATE,
+      title VARCHAR(200) NOT NULL,
+      body TEXT NOT NULL,
+      workflow_status VARCHAR(20) NOT NULL DEFAULT 'DA_GESTIRE' CHECK (workflow_status IN ('INFO', 'DA_GESTIRE', 'RISOLTO')),
+      resolved_by UUID REFERENCES users(id) ON DELETE SET NULL,
+      resolved_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    );
+
+    CREATE TABLE IF NOT EXISTS board_message_reads (
+      message_id UUID REFERENCES board_messages(id) ON DELETE CASCADE,
+      user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+      read_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (message_id, user_id)
+    );
+
+    INSERT INTO closure_days (date, title, notes)
+    VALUES
+      ('2026-12-23', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2026-12-24', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2026-12-28', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2026-12-29', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2026-12-30', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2026-12-31', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2027-01-04', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2027-01-05', 'Vacanze Natalizie 2026/2027', 'Chiusura scolastica natalizia'),
+      ('2027-03-25', 'Vacanze Pasquali 2027', 'Chiusura scolastica pasquale'),
+      ('2027-03-26', 'Vacanze Pasquali 2027', 'Chiusura scolastica pasquale'),
+      ('2027-03-30', 'Vacanze Pasquali 2027', 'Chiusura scolastica pasquale')
+    ON CONFLICT (date) DO NOTHING;
   `);
 
   // Seeding differenziato:

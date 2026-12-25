@@ -1,3 +1,9 @@
+## Release v3.4.0 - 2026-12-25
+
+- **feat(db)**: migrazione `018_golive_fixes_audit_and_board.sql` con `receipt_reference` su `afterschool_expenses`, campi reset/disabilitazione su `users` (`DISABLED`), normalizzazione tessere ARCI, riallineamento backfill `STORICO`, precaricamento chiusure scolastiche 2026/2027, `audit_logs` (D19), `board_messages` e `board_message_reads` (D20)
+- **chore(infra,docs)**: backup giornaliero in `/srv/backup-app` (14 daily / 12 monthly, cron `02:00`), verifica obbligatoria `rclone crypt` (`REQUIRE_RCLONE_CRYPT=true`) con `rclone copy`, verifica integrità `uploads_*.tar.gz` e tabelle `audit_logs`/`board_messages` in `verify_restore.sh`, e pulizia demo aggiornata in `cleanup_demo_data.sh` (D21)
+- **chore(release)**: incremento versione Minor v3.4.0
+
 ## Release v3.3.0 - 2026-12-24
 
 - **feat(payments)**: registro movimenti di cassa doposcuola (`afterschool_payments`), saldo unificato inizio mese con arretrati multi-mese, metodo di pagamento obbligatorio, `receipt_reference` e storno atomico (D14)
@@ -6,6 +12,10 @@
 - **feat(anagrafica)**: validazione tutori obbligatori, badge/filtro anagrafica incompleta, deleghe al ritiro con documento, secondo contatto emergenza, allergie in evidenza, settimana tipo opzionale e consensi firmati con PDF su volume protetto (D17)
 - **feat(attendance,calendar,rbac)**: presenze a 3 stati (`PLANNED`/`PRESENT`/`ABSENT`), spunta pasto abilitata per `TEACHER`, vista docente filtrata per turno assegnato in `teacher_shifts`, avvisi calendario e "Popola da Settimana Tipo" (D18)
 - **chore(infra)**: binding localhost su porta `8082`, volume `primola_uploads`, script Tailscale HTTPS, backup giornaliero DB+uploads su Drive, test di ripristino non distruttivo e pulizia sicura dati demo
+
+## Release v3.2.0 - 2026-11-22
+
+- **feat(reports)**: separazione della rendicontazione doposcuola e corsi
 
 ## Release v3.1.0 - 2026-11-21
 
@@ -47,13 +57,6 @@
 - **chore(release)**: allineamento e incremento versione v2.1.0
 
 ## Push to main - 2026-11-02 16:46:51
-
-- 8b4d958 feat: spese doposcuola, pacchetti/tariffe, tracciamento pagamenti e rimozione app flutter deprecata (HunterSrc)
-- 8e2ffeb docs: manuale operativo dettagliato con screenshot, PDF e aggiornamento analisi funzionale (Dario Marchesi)
-- 0ac8b4b feat(reports): bilancio economico mensile admin e rendicontazione operativa office (Dario Marchesi)
-- 0cccfe4 feat: calendario doposcuola con turni docenti, bambini, festivi e chiusure (Dario Marchesi)
-
-## Push to main - 2026-11-02 16:46:29
 
 - 8b4d958 feat: spese doposcuola, pacchetti/tariffe, tracciamento pagamenti e rimozione app flutter deprecata (HunterSrc)
 - 8e2ffeb docs: manuale operativo dettagliato con screenshot, PDF e aggiornamento analisi funzionale (Dario Marchesi)
