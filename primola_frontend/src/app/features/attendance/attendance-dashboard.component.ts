@@ -101,6 +101,22 @@ import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
           </div>
         }
 
+        <!-- Riepilogo Mensa & Allergie del Giorno -->
+        @if (mealAllergiesStudents().length > 0) {
+          <div class="p-4 rounded-2xl bg-rose-50 border border-rose-300 text-rose-900 shadow-xs space-y-1.5">
+            <div class="font-extrabold text-xs sm:text-sm flex items-center gap-1.5">
+              <span>⚠️ Riepilogo Mensa & Allergie del Giorno ({{ mealAllergiesStudents().length }})</span>
+            </div>
+            <div class="flex flex-wrap gap-2 text-xs">
+              @for (st of mealAllergiesStudents(); track st.student_id) {
+                <span class="px-2.5 py-1 rounded-xl bg-white border border-rose-200 font-semibold">
+                  {{ st.last_name }} {{ st.first_name }}: <span class="text-rose-700 font-bold">{{ st.allergeni_note }}</span>
+                </span>
+              }
+            </div>
+          </div>
+        }
+
         <!-- Quick Search Bar (Mobile e Desktop) -->
         @if (records().length > 0) {
           <div class="relative">
@@ -157,6 +173,12 @@ import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
                           Nessun pacchetto
                         </span>
                       }
+                      <span
+                        class="px-2 py-0.5 rounded-full text-[10px] font-bold border"
+                        [class]="(item.pickup_delegates?.length ?? 0) > 0 ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-400 border-slate-200'"
+                      >
+                        🛡️ {{ item.pickup_delegates?.length ?? 0 }} delegati
+                      </span>
                     </div>
                     <p class="text-xs text-slate-500">{{ item.school || 'Scuola non indicata' }}</p>
                   </div>
@@ -365,6 +387,12 @@ import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
                                 Nessun pacchetto
                               </span>
                             }
+                            <span
+                              class="px-2 py-0.5 rounded-full text-[11px] font-bold border"
+                              [class]="(item.pickup_delegates?.length ?? 0) > 0 ? 'bg-indigo-50 text-indigo-700 border-indigo-200' : 'bg-slate-50 text-slate-400 border-slate-200'"
+                            >
+                              🛡️ {{ item.pickup_delegates?.length ?? 0 }} delegati
+                            </span>
                           </div>
                           @if (item.allergeni_note) {
                             <div class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg bg-rose-50 border border-rose-300 text-rose-900 text-xs font-bold">
@@ -617,6 +645,14 @@ export class AttendanceDashboardComponent implements OnInit {
   readonly presentCount = computed(() => this.records().filter(r => this.getRecordStatus(r) === 'PRESENT').length);
   readonly absentCount = computed(() => this.records().filter(r => this.getRecordStatus(r) === 'ABSENT').length);
   readonly unconfirmedCount = computed(() => this.records().filter(r => this.getRecordStatus(r) === 'PLANNED').length);
+  readonly mealAllergiesStudents = computed(() =>
+    this.records().filter(r =>
+      this.getRecordStatus(r) === 'PRESENT' &&
+      Boolean(r.has_meal) &&
+      Boolean(r.allergeni_note && r.allergeni_note.trim())
+    )
+  );
+  private initialBaseDaysMap = new Map<string | number, number>();
 
   readonly formattedDate = computed(() => {
     const d = new Date(this.selectedDate());
@@ -662,6 +698,13 @@ export class AttendanceDashboardComponent implements OnInit {
   loadData(): void {
     this.api.getExpectedAttendances(this.selectedDate()).subscribe(data => {
       this.hasShift.set(data.has_shift);
+      this.initialBaseDaysMap.clear();
+      for (const r of data.records) {
+        if (r.days_present_month !== undefined) {
+          const isInitiallyPresent = this.getRecordStatus(r) === 'PRESENT';
+          this.initialBaseDaysMap.set(r.student_id, Math.max(0, Number(r.days_present_month) - (isInitiallyPresent ? 1 : 0)));
+        }
+      }
       this.records.set(data.records);
     });
   }
@@ -682,11 +725,26 @@ export class AttendanceDashboardComponent implements OnInit {
     if (index < 0) return;
     const current = [...this.records()];
     const record = { ...current[index] };
+    const prevStatus = this.getRecordStatus(record);
     record.status = status;
     record.is_present = status === 'PRESENT';
     if (status !== 'PRESENT') {
       record.has_meal = false;
     }
+
+    if (record.days_present_month !== undefined) {
+      let base = this.initialBaseDaysMap.get(record.student_id);
+      if (base === undefined) {
+        base = Math.max(0, Number(record.days_present_month) - (prevStatus === 'PRESENT' ? 1 : 0));
+        this.initialBaseDaysMap.set(record.student_id, base);
+      }
+      const effectiveDays = base + (status === 'PRESENT' ? 1 : 0);
+      record.days_present_month = effectiveDays;
+      if (record.covered_days_month !== undefined && record.package_alert_state !== 'NO_PACKAGE') {
+        record.package_alert_state = effectiveDays > record.covered_days_month ? 'OVER_PACKAGE' : 'OK';
+      }
+    }
+
     current[index] = record;
     this.records.set(current);
   }
@@ -758,6 +816,7 @@ export class AttendanceDashboardComponent implements OnInit {
       next: res => {
         this.isSaving.set(false);
         this.saveSuccessMessage.set(`Presenze salvate con successo per ${res.count} studenti!`);
+        this.loadData();
         setTimeout(() => this.saveSuccessMessage.set(null), 5000);
       },
       error: err => {

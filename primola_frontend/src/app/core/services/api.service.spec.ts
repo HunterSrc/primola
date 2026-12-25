@@ -128,7 +128,7 @@ describe('ApiService', () => {
 
       expect(result![0].school).toBe('Non specificata');
       expect(result![0].class_section).toBe('');
-      expect(result![0].sub_lun).toBe(true); // default [1,2,3,4,5]
+      expect(result![0].sub_lun).toBe(false); // fallback [] when giorni_abbonamento is omitted
       expect(result![0].weekly_meals).toBe(0);
       expect(result![0].main_tutor_email).toBe('');
     });
@@ -231,7 +231,7 @@ describe('ApiService', () => {
       expect(result?.first_name).toBe('Marco');
       expect(result?.main_tutor_name).toBeUndefined();
       expect(result?.tutors?.[0].relationship).toBe('Zio');
-      expect(result?.sub_lun).toBe(true); // default [1,2,3,4,5]
+      expect(result?.sub_lun).toBe(false); // fallback [] when giorni_abbonamento is omitted
     });
 
     it('should map student with non-array tutors and empty data_nascita', () => {
@@ -1746,6 +1746,66 @@ describe('ApiService', () => {
 
       expect(result).toEqual(mockEnrollment);
       expect(mockHttp.put).toHaveBeenCalledWith('/api/course-enrollments/installments/inst-1', { amount: 60, notes: 'Adjusted' });
+    });
+  });
+
+  describe('Go-live operational endpoints', () => {
+    it('getStudents should fallback giorni_abbonamento to [] (never [1,2,3,4,5]) and map delegates_count & consents_summary', () => {
+      mockHttp.get.mockReturnValue(of({
+        success: true,
+        data: [{
+          id: 's-1',
+          first_name: 'Anna',
+          last_name: 'Verdi',
+          delegates_count: 2,
+          consents_summary: { PHOTO_VIDEO: true, EXITS_TRANSPORT: false, PRIVACY: true }
+        }]
+      }));
+
+      let result: Student[] | undefined;
+      service.getStudents().subscribe(res => { result = res; });
+
+      expect(result?.[0].sub_lun).toBe(false);
+      expect(result?.[0].sub_mar).toBe(false);
+      expect(result?.[0].sub_mer).toBe(false);
+      expect(result?.[0].sub_gio).toBe(false);
+      expect(result?.[0].sub_ven).toBe(false);
+      expect(result?.[0].delegates_count).toBe(2);
+      expect(result?.[0].consents_summary?.PHOTO_VIDEO).toBe(true);
+    });
+
+    it('getUnconfirmedAttendances should call GET /attendances/unconfirmed with year and month', () => {
+      mockHttp.get.mockReturnValue(of({
+        success: true,
+        data: { unconfirmed_days: ['2026-12-01', '2026-12-02'], total_unconfirmed: 4 }
+      }));
+
+      let result: any;
+      service.getUnconfirmedAttendances(2026, 12).subscribe(res => { result = res; });
+
+      expect(mockHttp.get).toHaveBeenCalledWith('/api/attendances/unconfirmed', expect.objectContaining({ params: expect.any(Object) }));
+      expect(result).toEqual({ unconfirmed_days: ['2026-12-01', '2026-12-02'], total_unconfirmed: 4 });
+    });
+
+    it('preloadSchoolHolidays should POST /afterschool/closures/preload-school-holidays', () => {
+      mockHttp.post.mockReturnValue(of({ success: true, data: { created: 10, skipped: 2 } }));
+
+      let result: any;
+      service.preloadSchoolHolidays(2026).subscribe(res => { result = res; });
+
+      expect(mockHttp.post).toHaveBeenCalledWith('/api/afterschool/closures/preload-school-holidays', { school_year_start: 2026 });
+      expect(result).toEqual({ created: 10, skipped: 2 });
+    });
+
+    it('updateStudentDelegate should PUT /students/:id/delegates/:delegateId', () => {
+      const updated = { id: 'del-1', student_id: 's-1', nome: 'Mario', cognome: 'Rossi', documento_numero: 'AB123' };
+      mockHttp.put.mockReturnValue(of({ success: true, data: updated }));
+
+      let result: any;
+      service.updateStudentDelegate('s-1', 'del-1', { nome: 'Mario', cognome: 'Rossi', documento_numero: 'AB123' }).subscribe(res => { result = res; });
+
+      expect(mockHttp.put).toHaveBeenCalledWith('/api/students/s-1/delegates/del-1', { nome: 'Mario', cognome: 'Rossi', documento_numero: 'AB123' });
+      expect(result).toEqual(updated);
     });
   });
 });

@@ -58,6 +58,16 @@ describe('StudentEditComponent', () => {
         documento_numero: 'CA12345BB'
       })),
       deleteStudentDelegate: vi.fn().mockReturnValue(of(true)),
+      updateStudentDelegate: vi.fn().mockReturnValue(of({
+        id: 'del-1',
+        student_id: 's-123',
+        nome: 'Nonno',
+        cognome: 'Luigi',
+        relazione: 'Nonno paterno',
+        telefono: '3401112223',
+        documento_tipo: 'PATENTE',
+        documento_numero: 'PA998877'
+      })),
       getStudentConsents: vi.fn().mockReturnValue(of([
         { student_id: 's-123', consent_type: 'PHOTO_VIDEO', is_signed: false, signed_date: null, file_path: null, file_original_name: null },
         { student_id: 's-123', consent_type: 'EXITS_TRANSPORT', is_signed: false, signed_date: null, file_path: null, file_original_name: null },
@@ -181,7 +191,7 @@ describe('StudentEditComponent', () => {
     mockApi.getStudentById.mockReturnValue(of(studentUndefinedFlags));
     component.ngOnInit();
 
-    expect(component.editForm.value.sub_lun).toBe(true);
+    expect(component.editForm.value.sub_lun).toBe(false);
     expect(component.tutors.length).toBe(1);
   });
 
@@ -359,6 +369,22 @@ describe('StudentEditComponent', () => {
     }));
     expect(mockApi.updateStudent).not.toHaveBeenCalled();
     expect(component.delegates().length).toBe(1);
+
+    component.startEditDelegate(component.delegates()[0]);
+    expect(component.editingDelegateId()).toBe('del-1');
+    component.editDelegateForm.patchValue({
+      relazione: 'Nonno paterno',
+      telefono: '3401112223',
+      documento_tipo: 'PATENTE',
+      documento_numero: 'PA998877'
+    });
+    component.saveEditDelegate('del-1');
+    expect(mockApi.updateStudentDelegate).toHaveBeenCalledWith('s-123', 'del-1', expect.objectContaining({
+      relazione: 'Nonno paterno',
+      documento_numero: 'PA998877'
+    }));
+    expect(component.editingDelegateId()).toBeNull();
+    expect(component.delegates()[0].documento_numero).toBe('PA998877');
 
     component.removeDelegate('del-1');
     expect(mockApi.deleteStudentDelegate).toHaveBeenCalledWith('s-123', 'del-1');

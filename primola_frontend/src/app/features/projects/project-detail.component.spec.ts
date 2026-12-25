@@ -375,4 +375,47 @@ describe('ProjectDetailComponent', () => {
     expect(mockApiService.deleteProjectTeacherPayment).toHaveBeenCalledWith('p1', 'tp-1');
     confirmSpy.mockRestore();
   });
+
+  it('should render assignedTeachers in mobile cards (not courseEnrollments)', () => {
+    routeId = 'p1';
+    mockApiService.getProjectById.mockReturnValue(of({
+      id: 'p1',
+      title: 'Corso Pittura',
+      type: 'LABORATORIO',
+      teachers: [
+        {
+          user_id: 'u-teach-1',
+          first_name: 'Giulia',
+          last_name: 'Bianchi',
+          email: 'giulia@example.com',
+          hourly_rate: 25,
+          assigned_hours: 10
+        }
+      ]
+    }));
+    mockApiService.getCourseEnrollments.mockReturnValue(of([
+      {
+        id: 'en-99',
+        project_id: 'p1',
+        course_student_id: 'cs-99',
+        student_nome: 'Mario',
+        student_cognome: 'Rossi',
+        total_amount: 100,
+        paid_amount: 0,
+        remaining_amount: 100,
+        installments_count: 1,
+        installments: []
+      }
+    ]));
+    mockAuthService.canManageUsers = vi.fn().mockReturnValue(true);
+
+    const fixture = TestBed.createComponent(ProjectDetailComponent);
+    fixture.detectChanges();
+
+    const mobileTeachersBlock = fixture.nativeElement.querySelector('.block.md\\:hidden');
+    expect(mobileTeachersBlock.textContent).toContain('Giulia Bianchi');
+    expect(mobileTeachersBlock.textContent).toContain('giulia@example.com');
+    expect(mobileTeachersBlock.textContent).toContain('250.00');
+    expect(mobileTeachersBlock.textContent).not.toContain('Rossi Mario');
+  });
 });

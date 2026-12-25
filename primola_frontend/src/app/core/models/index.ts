@@ -32,9 +32,15 @@ export interface Student {
   numero_tessera_arci?: string | null;
   anno_tessera_arci?: string | null;
   data_scadenza_tessera?: string | null;
-  card_status?: 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'NONE';
+  card_status?: 'VALIDA' | 'IN_SCADENZA' | 'SCADUTA' | 'NESSUNA_TESSERA' | 'VALID' | 'EXPIRING_SOON' | 'EXPIRED' | 'NONE';
   days_to_expiry?: number | null;
   is_anagrafica_incompleta?: boolean;
+  delegates_count?: number;
+  consents_summary?: {
+    PHOTO_VIDEO: boolean;
+    EXITS_TRANSPORT: boolean;
+    PRIVACY: boolean;
+  };
   emergency_contact_name?: string;
   emergency_contact_phone?: string;
   emergency_contact_relation?: string;
@@ -401,6 +407,9 @@ export interface AfterschoolStudentScheduleItem {
   has_meal: boolean;
   canteen_used?: boolean;
   already_registered?: boolean;
+  days_present_month?: number;
+  covered_days_month?: number;
+  package_alert_state?: 'OK' | 'OVER_PACKAGE' | 'NO_PACKAGE';
 }
 
 export interface ClosureDay {
@@ -533,6 +542,7 @@ export interface AfterschoolExpense {
   category: AfterschoolExpenseCategory;
   amount: number;
   description?: string;
+  receipt_reference?: string | null;
   created_by?: string | null;
   created_by_name?: string | null;
   created_at?: string;

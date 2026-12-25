@@ -289,4 +289,54 @@ describe('AnagraficaComponent', () => {
       data_scadenza_tessera: '2027-09-30'
     }));
   });
+
+  it('should match backend ARCI card_status values, filter by ARCI status, and render delegates/consents indicators', () => {
+    mockApi.getStudents.mockReturnValue(of([
+      {
+        id: '1',
+        first_name: 'Anna',
+        last_name: 'Verdi',
+        card_status: 'VALIDA',
+        delegates_count: 2,
+        consents_summary: { PHOTO_VIDEO: true, EXITS_TRANSPORT: true, PRIVACY: true }
+      },
+      {
+        id: '2',
+        first_name: 'Luca',
+        last_name: 'Bianchi',
+        card_status: 'IN_SCADENZA',
+        delegates_count: 0,
+        consents_summary: { PHOTO_VIDEO: false, EXITS_TRANSPORT: false, PRIVACY: true }
+      },
+      {
+        id: '3',
+        first_name: 'Sara',
+        last_name: 'Neri',
+        card_status: 'NESSUNA_TESSERA',
+        delegates_count: 1,
+        consents_summary: { PHOTO_VIDEO: false, EXITS_TRANSPORT: false, PRIVACY: false }
+      }
+    ]));
+
+    const fixture = TestBed.createComponent(AnagraficaComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(comp.arciBadge({ card_status: 'VALIDA' } as any).text).toBe('ARCI Valida');
+    expect(comp.arciBadge({ card_status: 'IN_SCADENZA' } as any).text).toBe('ARCI in scadenza');
+    expect(comp.arciBadge({ card_status: 'SCADUTA' } as any).text).toBe('ARCI Scaduta');
+    expect(comp.arciBadge({ card_status: 'NESSUNA_TESSERA' } as any).text).toBe('Senza Tessera ARCI');
+
+    expect(fixture.nativeElement.textContent).toContain('2 delegati');
+    expect(fixture.nativeElement.textContent).toContain('3/3 consensi');
+
+    comp.arciFilter.set('VALID');
+    expect(comp.filteredStudents().map(s => s.id)).toEqual(['1']);
+
+    comp.arciFilter.set('EXPIRING_OR_EXPIRED');
+    expect(comp.filteredStudents().map(s => s.id)).toEqual(['2']);
+
+    comp.arciFilter.set('NONE');
+    expect(comp.filteredStudents().map(s => s.id)).toEqual(['3']);
+  });
 });

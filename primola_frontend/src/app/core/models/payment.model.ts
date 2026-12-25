@@ -11,6 +11,8 @@ export interface AssignedTariff {
   covered_days: number;
   is_paid?: boolean;
   paid_at?: string | null;
+  payment_method?: string | null;
+  receipt_reference?: string | null;
   assigned_at?: string;
   notes?: string | null;
 }
@@ -88,6 +90,7 @@ export interface MonthlyBillingSummary {
     meal_fee_student: number;
   };
   closures?: { id?: string; date: string; title: string; notes?: string | null }[];
+  unconfirmed_days?: string[];
   totals: {
     total_students: number;
     total_packages_revenue: number;
