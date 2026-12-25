@@ -344,26 +344,64 @@ import {
       <!-- TAB 2: LISTA ISCRITTI -->
       @if (activeTab() === 'LIST') {
         <div class="space-y-3">
-          <!-- Search box & Incomplete filter -->
-          <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <input
-              type="text"
-              placeholder="Cerca studente per nome o cognome..."
-              [(ngModel)]="searchQuery"
-              class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm w-full sm:w-80 focus:outline-none focus:ring-2 focus:ring-emerald-500"
-            />
+          <!-- Search box, ARCI filter & Incomplete filter -->
+          <div class="bg-white p-3 sm:p-4 rounded-2xl border border-slate-200/80 shadow-2xs space-y-3">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <input
+                type="text"
+                placeholder="Cerca studente per nome o cognome..."
+                [(ngModel)]="searchQuery"
+                class="px-3.5 py-2 bg-slate-50 border border-slate-200 rounded-xl text-sm w-full sm:w-80 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+              />
 
-            <button
-              type="button"
-              (click)="toggleIncompleteFilter()"
-              [class.bg-rose-50]="onlyIncomplete()"
-              [class.border-rose-300]="onlyIncomplete()"
-              [class.text-rose-700]="onlyIncomplete()"
-              class="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center space-x-2 cursor-pointer transition-colors"
-            >
-              <span>Solo anagrafiche incomplete</span>
-              <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">{{ incompleteCount() }}</span>
-            </button>
+              <button
+                type="button"
+                (click)="toggleIncompleteFilter()"
+                [class.bg-rose-50]="onlyIncomplete()"
+                [class.border-rose-300]="onlyIncomplete()"
+                [class.text-rose-700]="onlyIncomplete()"
+                class="px-3.5 py-2 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-semibold flex items-center justify-center space-x-2 cursor-pointer transition-colors"
+              >
+                <span>Solo anagrafiche incomplete</span>
+                <span class="px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">{{ incompleteCount() }}</span>
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1.5 text-xs">
+              <span class="text-[11px] font-semibold text-slate-500 mr-1">Filtro ARCI:</span>
+              <button
+                type="button"
+                (click)="arciFilter.set('ALL')"
+                [class]="arciFilter() === 'ALL' ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+                class="px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer"
+              >
+                Tutte
+              </button>
+              <button
+                type="button"
+                (click)="arciFilter.set('NONE')"
+                [class]="arciFilter() === 'NONE' ? 'bg-slate-800 text-white border-slate-800' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+                class="px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer"
+              >
+                Senza Tessera ARCI
+              </button>
+              <button
+                type="button"
+                (click)="arciFilter.set('EXPIRING_OR_EXPIRED')"
+                [class]="arciFilter() === 'EXPIRING_OR_EXPIRED' ? 'bg-amber-600 text-white border-amber-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+                class="px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer"
+              >
+                In scadenza/Scadute
+              </button>
+              <button
+                type="button"
+                (click)="arciFilter.set('VALID')"
+                [class]="arciFilter() === 'VALID' ? 'bg-emerald-600 text-white border-emerald-600' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+                class="px-2.5 py-1 rounded-lg border font-semibold transition-colors cursor-pointer"
+              >
+                Valida
+              </button>
+            </div>
           </div>
 
           <!-- VISTA MOBILE: Elenco a Card (md:hidden) -->
@@ -389,6 +427,13 @@ import {
                       }
                       <span [class]="'inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border ' + arciBadge(student).classes">
                         {{ arciBadge(student).text }}
+                      </span>
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200">
+                        🛡️ {{ student.delegates_count ?? 0 }} delegati
+                      </span>
+                      <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold border"
+                            [class]="consentsCount(student) === 3 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'">
+                        📝 {{ consentsCount(student) }}/3 consensi
                       </span>
                     </div>
                     <p class="text-xs text-slate-500 mt-0.5">
@@ -476,6 +521,13 @@ import {
                           <span [class]="'inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border ' + arciBadge(student).classes">
                             {{ arciBadge(student).text }}
                           </span>
+                          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border bg-indigo-50 text-indigo-700 border-indigo-200">
+                            🛡️ {{ student.delegates_count ?? 0 }} delegati
+                          </span>
+                          <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border"
+                                [class]="consentsCount(student) === 3 ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-800 border-amber-200'">
+                            📝 {{ consentsCount(student) }}/3 consensi
+                          </span>
                         </div>
                       </td>
                       <td class="py-4 px-6 text-slate-500 text-xs">
@@ -532,6 +584,7 @@ export class AnagraficaComponent implements OnInit {
   readonly isSubmitting = signal<boolean>(false);
   readonly successMessage = signal<string | null>(null);
   readonly onlyIncomplete = signal<boolean>(false);
+  readonly arciFilter = signal<'ALL' | 'NONE' | 'EXPIRING_OR_EXPIRED' | 'VALID'>('ALL');
   readonly tutorValidationError = signal<string | null>(null);
   readonly selectableArciYears = getSelectableArciYears();
   searchQuery = '';
@@ -616,18 +669,27 @@ export class AnagraficaComponent implements OnInit {
     return m ? `${m[3]}/${m[2]}/${m[1]}` : '30/09';
   }
 
+  consentsCount(student: Student): number {
+    const cs = student.consents_summary;
+    if (!cs) return 0;
+    return [cs.PHOTO_VIDEO, cs.EXITS_TRANSPORT, cs.PRIVACY].filter(Boolean).length;
+  }
+
   arciBadge(student: Student): { text: string; classes: string } {
-    if (student.card_status === 'VALID') {
-      return { text: 'ARCI Attiva', classes: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
+    if (student.card_status === 'VALIDA' || student.card_status === 'VALID') {
+      return { text: 'ARCI Valida', classes: 'bg-emerald-100 text-emerald-800 border-emerald-200' };
     }
-    if (student.card_status === 'EXPIRING_SOON') {
+    if (student.card_status === 'IN_SCADENZA' || student.card_status === 'EXPIRING_SOON') {
       return { text: 'ARCI in scadenza', classes: 'bg-amber-100 text-amber-800 border-amber-200' };
     }
-    if (student.card_status === 'EXPIRED') {
+    if (student.card_status === 'SCADUTA' || student.card_status === 'EXPIRED') {
       return { text: 'ARCI Scaduta', classes: 'bg-rose-100 text-rose-800 border-rose-200' };
     }
+    if (student.card_status === 'NESSUNA_TESSERA' || student.card_status === 'NONE') {
+      return { text: 'Senza Tessera ARCI', classes: 'bg-slate-100 text-slate-600 border-slate-200' };
+    }
     if (student.possiede_tessera) {
-      return { text: 'ARCI', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
+      return { text: 'ARCI Valida', classes: 'bg-emerald-50 text-emerald-700 border-emerald-200' };
     }
     return { text: 'Senza Tessera ARCI', classes: 'bg-slate-100 text-slate-600 border-slate-200' };
   }
@@ -636,6 +698,14 @@ export class AnagraficaComponent implements OnInit {
     let list = this.students();
     if (this.onlyIncomplete()) {
       list = list.filter(s => Boolean(s.is_anagrafica_incompleta));
+    }
+    const af = this.arciFilter();
+    if (af === 'NONE') {
+      list = list.filter(s => s.card_status === 'NESSUNA_TESSERA' || s.card_status === 'NONE' || (!s.card_status && !s.possiede_tessera));
+    } else if (af === 'EXPIRING_OR_EXPIRED') {
+      list = list.filter(s => s.card_status === 'IN_SCADENZA' || s.card_status === 'SCADUTA' || s.card_status === 'EXPIRING_SOON' || s.card_status === 'EXPIRED');
+    } else if (af === 'VALID') {
+      list = list.filter(s => s.card_status === 'VALIDA' || s.card_status === 'VALID' || (!s.card_status && Boolean(s.possiede_tessera)));
     }
     const q = this.searchQuery.toLowerCase().trim();
     if (!q) return list;

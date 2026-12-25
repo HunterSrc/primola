@@ -178,6 +178,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
                   <th class="py-3 px-4 w-32">Data Spesa</th>
                   <th class="py-3 px-4 w-32">Tipologia</th>
                   <th class="py-3 px-4">Descrizione / Causale</th>
+                  <th class="py-3 px-4 w-36">Rif. Ricevuta</th>
                   <th class="py-3 px-4 w-40">Inserita da</th>
                   <th class="py-3 px-4 text-right w-32">Valore (€)</th>
                   <th class="py-3 px-4 text-right w-36">Azioni</th>
@@ -202,6 +203,9 @@ import { getSelectableYears } from '../../core/utils/date.util';
                     </td>
                     <td class="py-3 px-4 text-slate-700">
                       {{ exp.description || 'Nessuna descrizione specificata' }}
+                    </td>
+                    <td class="py-3 px-4 text-xs font-mono text-slate-500">
+                      {{ exp.receipt_reference || '-' }}
                     </td>
                     <td class="py-3 px-4 text-xs text-slate-400">
                       {{ exp.created_by_name || 'Sistema' }}
@@ -228,7 +232,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
                   </tr>
                 } @empty {
                   <tr>
-                    <td colspan="6" class="py-8 text-center text-slate-400">
+                    <td colspan="7" class="py-8 text-center text-slate-400">
                       Nessuna nota spesa registrata per questo mese. Clicca su "+ Carica Nota Spesa" in alto a destra.
                     </td>
                   </tr>
@@ -387,6 +391,17 @@ import { getSelectableYears } from '../../core/utils/date.util';
                   class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
               </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 mb-1">Rif. Ricevuta</label>
+                <input
+                  type="text"
+                  [(ngModel)]="expenseForm.receipt_reference"
+                  placeholder="Es. FT-2026/001"
+                  maxlength="120"
+                  class="w-full px-3.5 py-2 rounded-xl border border-slate-200 text-sm font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
+                />
+              </div>
             </div>
 
             <div class="flex items-center justify-end gap-2 pt-3 border-t border-slate-100">
@@ -444,11 +459,13 @@ export class AfterschoolExpensesComponent implements OnInit {
     category: AfterschoolExpenseCategory;
     amount: number | null;
     description: string;
+    receipt_reference: string;
   } = {
     expense_date: new Date().toISOString().slice(0, 10),
     category: 'MENSA',
     amount: null,
-    description: ''
+    description: '',
+    receipt_reference: ''
   };
 
   readonly monthsList = [
@@ -537,7 +554,8 @@ export class AfterschoolExpensesComponent implements OnInit {
       expense_date: this.getDefaultDateForSelectedMonth(),
       category: 'MENSA',
       amount: null,
-      description: ''
+      description: '',
+      receipt_reference: ''
     };
     this.expenseModalError.set(null);
     this.showExpenseModal.set(true);
@@ -549,7 +567,8 @@ export class AfterschoolExpensesComponent implements OnInit {
       expense_date: expense.expense_date,
       category: expense.category,
       amount: Number(expense.amount),
-      description: expense.description || ''
+      description: expense.description || '',
+      receipt_reference: expense.receipt_reference || ''
     };
     this.expenseModalError.set(null);
     this.showExpenseModal.set(true);
@@ -560,7 +579,7 @@ export class AfterschoolExpensesComponent implements OnInit {
   }
 
   submitExpenseModal(): void {
-    const { expense_date, category, amount, description } = this.expenseForm;
+    const { expense_date, category, amount, description, receipt_reference } = this.expenseForm;
 
     if (!expense_date) {
       this.expenseModalError.set('Seleziona la data della spesa.');
@@ -580,7 +599,8 @@ export class AfterschoolExpensesComponent implements OnInit {
       expense_date,
       category,
       amount: Number(numAmount.toFixed(2)),
-      description: description ? description.trim() : ''
+      description: description ? description.trim() : '',
+      receipt_reference: receipt_reference ? receipt_reference.trim() : null
     };
 
     const editId = this.editingExpenseId();

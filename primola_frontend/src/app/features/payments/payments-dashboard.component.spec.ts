@@ -172,63 +172,6 @@ describe('PaymentsDashboardComponent', () => {
     confirmSpy.mockRestore();
   });
 
-  it('should open settle modal for current or previous month and submit settlement', () => {
-    const stu = sampleSummary.students[0];
-
-    // Previous month pending
-    component.openSettleModal(stu, 2026, 10);
-    expect(component.showSettleModal()).toBe(true);
-    expect(component.settleExtraDaysCount).toBe(1);
-    expect(component.settleExtraCheck).toBe(true);
-    expect(component.settleMealsCheck).toBe(false);
-
-    // Current month
-    component.openSettleModal(stu, 2026, 11);
-    expect(component.settleExtraDaysCount).toBe(2);
-    expect(component.settleMealsCount).toBe(3);
-    expect(component.settlePaymentMethod).toBe('Contanti');
-
-    // Settle with null student
-    component.selectedStudent.set(null);
-    component.submitSettlePayments();
-    expect(mockApi.settleMonthlyPayments).not.toHaveBeenCalled();
-
-    // Settle with student having no notes and no payment method
-    component.selectedStudent.set({ student_id: 's3', extra_paid: false, extra_days_count: 1, meals_paid: false, meals_count: 1 } as any);
-    component.openSettleModal({ student_id: 's3', extra_paid: false, extra_days_count: 1, meals_paid: false, meals_count: 1 } as any);
-    expect(component.settlePaymentMethod).toBe('Bonifico');
-    expect(component.settleNotes).toBe('');
-
-    // Previous month with meals unpaid and meals_count > 0
-    component.openSettleModal({
-      student_id: 's4',
-      previous_month_pending: { year: 2026, month: 10, meals_paid: false, meals_count: 5, extra_paid: true, extra_days_count: 0 }
-    } as any, 2026, 10);
-    expect(component.settleMealsCheck).toBe(true);
-    expect(component.settleExtraCheck).toBe(false);
-
-    // Close settle modal when showAssignModal is true vs false
-    component.showAssignModal.set(true);
-    component.closeSettleModal();
-    expect(component.selectedStudent()).not.toBeNull();
-
-    component.showAssignModal.set(false);
-    component.closeSettleModal();
-    expect(component.selectedStudent()).toBeNull();
-
-    component.selectedStudent.set(stu);
-    mockApi.settleMonthlyPayments.mockReturnValue(of({}));
-    component.submitSettlePayments();
-    expect(mockApi.settleMonthlyPayments).toHaveBeenCalled();
-    expect(component.showSettleModal()).toBe(false);
-    expect(component.alertType()).toBe('success');
-
-    mockApi.settleMonthlyPayments.mockReturnValue(throwError(() => ({})));
-    component.openSettleModal(stu);
-    component.submitSettlePayments();
-    expect(component.alertType()).toBe('error');
-  });
-
   it('should clear alert after timeout', () => {
     vi.useFakeTimers();
     component.showAlert('Test', 'success');
@@ -323,5 +266,63 @@ describe('PaymentsDashboardComponent', () => {
     expect(mockApi.deletePaymentMovement).toHaveBeenCalledWith('mov-1');
     expect(component.showCollectModal()).toBe(false);
     confirmSpy.mockRestore();
+  });
+
+  it('should use pkg.id (never pkg.tariff_id), preselect only Opening Balance items, and show paid_at & unconfirmed_days banner', () => {
+    const stu: any = {
+      student_id: 's-pkg',
+      first_name: 'Luca',
+      last_name: 'Bianchi',
+      assigned_packages: [
+        { id: 'smt-1', tariff_id: 'catalog-tariff-99', package_name: 'Base', amount_paid: 80, is_paid: false, year: 2026, month: 11 },
+        { id: 'smt-2', tariff_id: 'catalog-tariff-88', package_name: 'Extra', amount_paid: 40, is_paid: true, paid_at: '2026-11-02', year: 2026, month: 11 }
+      ],
+      extra_days_count: 1,
+      extra_days_total: 10,
+      extra_paid: false,
+      meals_count: 2,
+      meals_total: 12,
+      meals_paid: false,
+      arrears: {
+        unpaid_packages: [],
+        periods: [{ year: 2026, month: 10, extra_days: 1, extra_residual: 10, meals_count: 0, meals_residual: 0, total_residual: 10 }],
+        total_arrears: 10
+      }
+    };
+
+    mockApi.getMonthlyBilling.mockReturnValue(of({
+      year: 2026,
+      month: 11,
+      unit_rates: { one_off_fee: 10, meal_fee_student: 6 },
+      unconfirmed_days: ['2026-11-03', '2026-11-04'],
+      totals: {
+        total_students: 1,
+        total_packages_revenue: 120,
+        total_extra_pending: 10,
+        total_extra_collected: 0,
+        total_meals_pending: 12,
+        total_meals_collected: 0,
+        grand_total_potential: 142
+      },
+      students: [stu]
+    }));
+
+    const fixture = TestBed.createComponent(PaymentsDashboardComponent);
+    const comp = fixture.componentInstance;
+    comp.selectedYear = 2026;
+    comp.selectedMonth = 11;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('2026-11-03');
+    expect(fixture.nativeElement.textContent).toContain('2026-11-02');
+
+    comp.openCollectModal(stu);
+    expect(comp.isTariffSelected('smt-1')).toBe(true);
+    expect(comp.isTariffSelected('catalog-tariff-99')).toBe(false);
+    // Arrears preselected, current month extra/meals NOT preselected
+    expect(comp.isExtraPeriodSelected(2026, 10)).toBe(true);
+    expect(comp.isExtraPeriodSelected(2026, 11)).toBe(false);
+    expect(comp.isMealsPeriodSelected(2026, 11)).toBe(false);
+    expect(comp.getCollectionSelectedTotal()).toBe(90);
   });
 });

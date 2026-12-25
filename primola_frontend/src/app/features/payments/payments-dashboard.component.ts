@@ -73,6 +73,16 @@ import { getSelectableYears } from '../../core/utils/date.util';
         <button (click)="alertMessage.set(null)" class="text-slate-400 hover:text-slate-600 font-bold ml-4">✕</button>
       </div>
 
+      <!-- Banner Giorni Non Confermati (PLANNED < oggi) -->
+      <div *ngIf="(billingData()?.unconfirmed_days?.length ?? 0) > 0" class="p-4 rounded-xl border bg-amber-50 text-amber-900 border-amber-300 text-xs sm:text-sm flex items-start gap-2.5">
+        <span class="text-base leading-none">⚠️</span>
+        <div>
+          <span class="font-bold">Presenze da confermare:</span>
+          risultano {{ billingData()!.unconfirmed_days!.length }} giornate passate con stati ancora in <span class="font-mono font-semibold">PLANNED</span>
+          ({{ billingData()!.unconfirmed_days!.join(', ') }}). Conferma le presenze nel registro prima di chiudere la fatturazione.
+        </div>
+      </div>
+
       <!-- KPI Summary Cards -->
       <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div class="bg-white rounded-2xl p-4 sm:p-5 border border-slate-200/80 shadow-sm">
@@ -185,7 +195,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
                   class="px-1.5 py-0.5 text-[10px] font-bold rounded-full"
                   [ngClass]="pkg.is_paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
                 >
-                  {{ getPackageStatusLabel(pkg) }}
+                  {{ getPackageStatusLabel(pkg) }}<ng-container *ngIf="pkg.is_paid && pkg.paid_at"> · {{ pkg.paid_at | slice:0:10 }}</ng-container>
                 </span>
                 <button
                   (click)="removePackage(pkg.id)"
@@ -305,7 +315,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
                         class="px-1.5 py-0.5 text-[9px] font-bold rounded-full"
                         [ngClass]="pkg.is_paid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'"
                       >
-                        {{ getPackageStatusLabel(pkg) }}
+                        {{ getPackageStatusLabel(pkg) }}<ng-container *ngIf="pkg.is_paid && pkg.paid_at"> · {{ pkg.paid_at | slice:0:10 }}</ng-container>
                       </span>
                       <button
                         (click)="removePackage(pkg.id)"
@@ -430,10 +440,10 @@ import { getSelectableYears } from '../../core/utils/date.util';
               </div>
               <button
                 type="button"
-                (click)="openSettleModal(selectedStudent()!, selectedStudent()!.previous_month_pending!.year, selectedStudent()!.previous_month_pending!.month)"
+                (click)="closeAssignModal(); openCollectModal(selectedStudent()!)"
                 class="min-h-[44px] px-3 py-2 text-[11px] font-bold text-white bg-amber-600 hover:bg-amber-700 rounded-lg transition-colors cursor-pointer shrink-0"
               >
-                💳 Salda {{ getMonthName(selectedStudent()!.previous_month_pending!.month) }}
+                💳 Incassa {{ getMonthName(selectedStudent()!.previous_month_pending!.month) }}
               </button>
             </div>
             <div class="text-[11px] text-amber-800">
@@ -496,97 +506,6 @@ import { getSelectableYears } from '../../core/utils/date.util';
         </div>
       </div>
 
-      <!-- MODALE SALDO FINE MESE EXTRA / PASTI -->
-      <div *ngIf="showSettleModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[90dvh] overflow-y-auto p-6 space-y-5">
-          <div class="flex items-center justify-between pb-3 border-b border-slate-100">
-            <div>
-              <h3 class="text-base font-bold text-slate-800">
-                💳 Salda {{ getMonthName(settleTargetMonth) }} {{ settleTargetYear }}:
-                <span class="text-emerald-700">{{ selectedStudent()?.last_name }} {{ selectedStudent()?.first_name }}</span>
-              </h3>
-            </div>
-            <button (click)="closeSettleModal()" class="min-w-[44px] min-h-[44px] inline-flex items-center justify-center text-slate-400 hover:text-slate-600 font-bold text-lg">✕</button>
-          </div>
-
-          <div class="space-y-4">
-            <div class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2 text-xs">
-              <label class="flex items-center space-x-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  [(ngModel)]="settleExtraCheck"
-                  [disabled]="settleExtraPaid || settleExtraDaysCount === 0"
-                  class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
-                />
-                <div>
-                  <span class="font-bold text-slate-800">Salda Extra Giorni ({{ settleExtraDaysCount }}):</span>
-                  <span class="ml-1 text-amber-700 font-semibold">{{ settleExtraDaysTotal | currency:'EUR':'symbol':'1.2-2' }}</span>
-                  <span *ngIf="settleExtraPaid" class="ml-2 text-emerald-600 font-semibold">(Già saldato)</span>
-                </div>
-              </label>
-
-              <label class="flex items-center space-x-2.5 cursor-pointer">
-                <input
-                  type="checkbox"
-                  [(ngModel)]="settleMealsCheck"
-                  [disabled]="settleMealsPaid || settleMealsCount === 0"
-                  class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
-                />
-                <div>
-                  <span class="font-bold text-slate-800">Salda Pasti Cumulativi ({{ settleMealsCount }}):</span>
-                  <span class="ml-1 text-blue-700 font-semibold">{{ settleMealsTotal | currency:'EUR':'symbol':'1.2-2' }}</span>
-                  <span *ngIf="settleMealsPaid" class="ml-2 text-emerald-600 font-semibold">(Già saldato)</span>
-                </div>
-              </label>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">
-                Metodo di Pagamento *
-              </label>
-              <select
-                [(ngModel)]="settlePaymentMethod"
-                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500 bg-white"
-              >
-                <option value="Bonifico">Bonifico Bancario</option>
-                <option value="Contanti">Contanti</option>
-                <option value="POS / Carta">POS / Carta</option>
-                <option value="RID / SDD">RID / Addebito Diretto</option>
-                <option value="Altro">Altro</option>
-              </select>
-            </div>
-
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 mb-1">
-                Note Saldo
-              </label>
-              <input
-                type="text"
-                [(ngModel)]="settleNotes"
-                placeholder="es. Riferimento ricevuta o transazione"
-                class="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 focus:ring-2 focus:ring-emerald-500"
-              />
-            </div>
-          </div>
-
-          <div class="flex items-center justify-end space-x-2 pt-3 border-t border-slate-100">
-            <button
-              (click)="closeSettleModal()"
-              class="min-h-[44px] px-4 py-2 text-xs font-medium text-slate-600 hover:text-slate-800 bg-slate-100 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer"
-            >
-              Annulla
-            </button>
-            <button
-              (click)="submitSettlePayments()"
-              [disabled]="(!settleExtraCheck && !settleMealsCheck) || isSubmitting()"
-              class="min-h-[44px] px-4 py-2 text-xs font-semibold text-white bg-slate-900 hover:bg-slate-800 rounded-xl shadow-sm transition-colors cursor-pointer disabled:opacity-50"
-            >
-              {{ isSubmitting() ? 'Registrazione...' : 'Registra Saldo' }}
-            </button>
-          </div>
-        </div>
-      </div>
-
       <!-- MODALE UNIFICATO INCASSO & STORICO MOVIMENTI -->
       <div *ngIf="showCollectModal() && selectedStudent() as stu" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
         <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90dvh] overflow-y-auto p-6 space-y-5">
@@ -613,8 +532,8 @@ import { getSelectableYears } from '../../core/utils/date.util';
                 <span class="flex items-center gap-2">
                   <input
                     type="checkbox"
-                    [checked]="isTariffSelected(pkg.tariff_id || pkg.id)"
-                    (change)="toggleTariffSelection(pkg.tariff_id || pkg.id)"
+                    [checked]="isTariffSelected(pkg.id)"
+                    (change)="toggleTariffSelection(pkg.id)"
                     class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
                   />
                   <span class="font-semibold text-slate-800">{{ pkg.package_name }}</span>
@@ -630,8 +549,8 @@ import { getSelectableYears } from '../../core/utils/date.util';
                 <span class="flex items-center gap-2">
                   <input
                     type="checkbox"
-                    [checked]="isTariffSelected(pkg.tariff_id || pkg.id)"
-                    (change)="toggleTariffSelection(pkg.tariff_id || pkg.id)"
+                    [checked]="isTariffSelected(pkg.id)"
+                    (change)="toggleTariffSelection(pkg.id)"
                     class="rounded text-emerald-600 focus:ring-emerald-500 w-4 h-4"
                   />
                   <span class="font-semibold text-slate-800">Pacchetto {{ pkg.package_name }} ({{ getMonthName(pkg.month) }} {{ pkg.year }})</span>
@@ -670,7 +589,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
 
             <!-- Extra e Pasti Mese Corrente -->
             <div *ngIf="(!stu.extra_paid && stu.extra_days_total > 0) || (!stu.meals_paid && stu.meals_total > 0)" class="p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
-              <div class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Extra & Pasti {{ getMonthName(selectedMonth) }} {{ selectedYear }}</div>
+              <div class="font-bold text-slate-700 uppercase tracking-wider text-[11px]">Extra & Pasti {{ getMonthName(selectedMonth) }} {{ selectedYear }} (Opzionale - Mese in corso)</div>
               <label *ngIf="!stu.extra_paid && stu.extra_days_total > 0" class="flex items-center justify-between gap-2 cursor-pointer">
                 <span class="flex items-center gap-2">
                   <input
@@ -823,21 +742,6 @@ export class PaymentsDashboardComponent implements OnInit {
   selectedPackageId = '';
   assignNotes = '';
 
-  // Modale Saldo
-  showSettleModal = signal<boolean>(false);
-  settleTargetYear = new Date().getFullYear();
-  settleTargetMonth = new Date().getMonth() + 1;
-  settleExtraDaysCount = 0;
-  settleExtraDaysTotal = 0;
-  settleExtraPaid = false;
-  settleMealsCount = 0;
-  settleMealsTotal = 0;
-  settleMealsPaid = false;
-  settleExtraCheck = false;
-  settleMealsCheck = false;
-  settlePaymentMethod = 'Bonifico';
-  settleNotes = '';
-
   // Modale Unificato Incasso & Movimenti
   readonly collectPaymentMethods: PaymentMethod[] = ['CONTANTI', 'POS', 'BONIFICO'];
   showCollectModal = signal<boolean>(false);
@@ -935,7 +839,7 @@ export class PaymentsDashboardComponent implements OnInit {
 
   closeAssignModal(): void {
     this.showAssignModal.set(false);
-    if (!this.showSettleModal()) {
+    if (!this.showCollectModal()) {
       this.selectedStudent.set(null);
     }
   }
@@ -979,77 +883,6 @@ export class PaymentsDashboardComponent implements OnInit {
     });
   }
 
-  // Saldo
-  openSettleModal(stu: StudentMonthlyBilling, targetYear?: number, targetMonth?: number): void {
-    this.selectedStudent.set(stu);
-    const y = targetYear ?? Number(this.selectedYear);
-    const m = targetMonth ?? Number(this.selectedMonth);
-    this.settleTargetYear = y;
-    this.settleTargetMonth = m;
-
-    const prev = stu.previous_month_pending;
-    const isPrev = !!(prev && prev.year === y && prev.month === m);
-
-    if (isPrev && prev) {
-      this.settleExtraDaysCount = prev.extra_days_count;
-      this.settleExtraDaysTotal = prev.extra_days_total;
-      this.settleExtraPaid = prev.extra_paid;
-      this.settleMealsCount = prev.meals_count;
-      this.settleMealsTotal = prev.meals_total;
-      this.settleMealsPaid = prev.meals_paid;
-      this.settleExtraCheck = !prev.extra_paid && prev.extra_days_count > 0;
-      this.settleMealsCheck = !prev.meals_paid && prev.meals_count > 0;
-      this.settlePaymentMethod = 'Bonifico';
-      this.settleNotes = '';
-    } else {
-      this.settleExtraDaysCount = stu.extra_days_count;
-      this.settleExtraDaysTotal = stu.extra_days_total;
-      this.settleExtraPaid = stu.extra_paid;
-      this.settleMealsCount = stu.meals_count;
-      this.settleMealsTotal = stu.meals_total;
-      this.settleMealsPaid = stu.meals_paid;
-      this.settleExtraCheck = !stu.extra_paid && stu.extra_days_count > 0;
-      this.settleMealsCheck = !stu.meals_paid && stu.meals_count > 0;
-      this.settlePaymentMethod = stu.payment_method || 'Bonifico';
-      this.settleNotes = stu.notes || '';
-    }
-    this.showSettleModal.set(true);
-  }
-
-  closeSettleModal(): void {
-    this.showSettleModal.set(false);
-    if (!this.showAssignModal()) {
-      this.selectedStudent.set(null);
-    }
-  }
-
-  submitSettlePayments(): void {
-    const stu = this.selectedStudent();
-    if (!stu) return;
-
-    this.isSubmitting.set(true);
-    this.api.settleMonthlyPayments({
-      student_id: stu.student_id,
-      year: this.settleTargetYear,
-      month: this.settleTargetMonth,
-      settle_extra: this.settleExtraCheck,
-      settle_meals: this.settleMealsCheck,
-      payment_method: this.settlePaymentMethod,
-      notes: this.settleNotes.trim() || null
-    }).subscribe({
-      next: () => {
-        this.isSubmitting.set(false);
-        this.closeSettleModal();
-        this.showAlert('Saldo registrato con successo', 'success');
-        this.loadBilling();
-      },
-      error: (err) => {
-        this.isSubmitting.set(false);
-        this.showAlert(err.error?.error || 'Errore durante la registrazione del saldo', 'error');
-      }
-    });
-  }
-
   getPackageStatusLabel(pkg: AssignedTariff): string {
     return pkg.is_paid ? 'Incassato' : 'Da incassare';
   }
@@ -1077,10 +910,10 @@ export class PaymentsDashboardComponent implements OnInit {
     this.selectedStudent.set(stu);
     const tariffSet = new Set<string>();
     for (const pkg of this.getUnpaidCurrentPackages(stu)) {
-      tariffSet.add(pkg.tariff_id || pkg.id);
+      tariffSet.add(pkg.id);
     }
     for (const pkg of stu.arrears?.unpaid_packages || []) {
-      tariffSet.add(pkg.tariff_id || pkg.id);
+      tariffSet.add(pkg.id);
     }
 
     const extraSet = new Set<string>();
@@ -1088,12 +921,6 @@ export class PaymentsDashboardComponent implements OnInit {
     for (const per of stu.arrears?.periods || []) {
       if (per.extra_residual > 0) extraSet.add(this.periodKey(per.year, per.month));
       if (per.meals_residual > 0) mealsSet.add(this.periodKey(per.year, per.month));
-    }
-    if (!stu.extra_paid && stu.extra_days_total > 0) {
-      extraSet.add(this.periodKey(Number(this.selectedYear), Number(this.selectedMonth)));
-    }
-    if (!stu.meals_paid && stu.meals_total > 0) {
-      mealsSet.add(this.periodKey(Number(this.selectedYear), Number(this.selectedMonth)));
     }
 
     this.selectedTariffIds.set(tariffSet);
@@ -1108,7 +935,7 @@ export class PaymentsDashboardComponent implements OnInit {
 
   closeCollectModal(): void {
     this.showCollectModal.set(false);
-    if (!this.showAssignModal() && !this.showSettleModal()) {
+    if (!this.showAssignModal()) {
       this.selectedStudent.set(null);
     }
   }
@@ -1166,7 +993,7 @@ export class PaymentsDashboardComponent implements OnInit {
     let total = 0;
 
     for (const pkg of [...this.getUnpaidCurrentPackages(stu), ...(stu.arrears?.unpaid_packages || [])]) {
-      const tid = pkg.tariff_id || pkg.id;
+      const tid = pkg.id;
       if (this.isTariffSelected(tid)) total += Number(pkg.amount_paid || 0);
     }
     for (const per of stu.arrears?.periods || []) {

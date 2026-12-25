@@ -444,5 +444,53 @@ describe('AttendanceDashboardComponent', () => {
       expect(fixture.componentInstance.hasShift()).toBe(false);
       expect(text).toContain('Nessun turno assegnato per questa data');
     });
+
+    it('should live-recompute days_present_month / package_alert_state, reload after saveBulk, and show Riepilogo Mensa & Allergie + delegates count badge', () => {
+      mockApi.getExpectedAttendances.mockReturnValue(of({
+        has_shift: true,
+        records: [
+          {
+            student_id: 10,
+            first_name: 'Elena',
+            last_name: 'Verdi',
+            status: 'PLANNED',
+            is_present: false,
+            has_meal: false,
+            allergeni_note: 'Glutine',
+            days_present_month: 8,
+            covered_days_month: 8,
+            package_alert_state: 'OK',
+            pickup_delegates: [{ id: 'd1', nome: 'Zia', cognome: 'Verdi', documento_numero: 'CD1' }]
+          }
+        ]
+      }));
+
+      const fixture = TestBed.createComponent(AttendanceDashboardComponent);
+      fixture.detectChanges();
+      const comp = fixture.componentInstance;
+
+      expect(fixture.nativeElement.textContent).toContain('1 delegati');
+      expect(fixture.nativeElement.textContent).not.toContain('Riepilogo Mensa & Allergie del Giorno');
+
+      comp.setStatus(0, 'PRESENT');
+      comp.toggleMeal(0);
+      fixture.detectChanges();
+
+      expect(comp.records()[0].days_present_month).toBe(9);
+      expect(comp.records()[0].package_alert_state).toBe('OVER_PACKAGE');
+      expect(fixture.nativeElement.textContent).toContain('Extra 9/8');
+      expect(fixture.nativeElement.textContent).toContain('Riepilogo Mensa & Allergie del Giorno');
+      expect(fixture.nativeElement.textContent).toContain('Verdi Elena');
+      expect(fixture.nativeElement.textContent).toContain('Glutine');
+
+      comp.setStatus(0, 'ABSENT');
+      fixture.detectChanges();
+      expect(comp.records()[0].days_present_month).toBe(8);
+      expect(comp.records()[0].package_alert_state).toBe('OK');
+
+      mockApi.getExpectedAttendances.mockClear();
+      comp.saveBulk();
+      expect(mockApi.getExpectedAttendances).toHaveBeenCalled();
+    });
   });
 });

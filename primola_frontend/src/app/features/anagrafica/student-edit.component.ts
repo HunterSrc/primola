@@ -471,21 +471,66 @@ const CONSENT_LABELS: Record<ConsentType, { title: string; subtitle: string }> =
           @if (delegates().length > 0) {
             <div class="space-y-2">
               @for (del of delegates(); track del.id) {
-                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div class="text-xs sm:text-sm">
-                    <p class="font-bold text-slate-800">{{ del.nome }} {{ del.cognome }} @if (del.relazione) { <span class="font-normal text-slate-500">({{ del.relazione }})</span> }</p>
-                    <p class="text-xs text-slate-500">
-                      Doc: {{ del.documento_tipo || 'CI' }} {{ del.documento_numero }}
-                      @if (del.telefono) { • Tel: {{ del.telefono }} }
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    (click)="removeDelegate(del.id)"
-                    class="self-end sm:self-center px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
-                  >
-                    Rimuovi
-                  </button>
+                <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                  @if (editingDelegateId() === del.id) {
+                    <div [formGroup]="editDelegateForm" class="space-y-2.5">
+                      <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                        <input type="text" formControlName="nome" placeholder="Nome *" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white" />
+                        <input type="text" formControlName="cognome" placeholder="Cognome *" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white" />
+                        <input type="text" formControlName="relazione" placeholder="Relazione" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white" />
+                        <input type="tel" formControlName="telefono" placeholder="Telefono" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white" />
+                        <select formControlName="documento_tipo" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white">
+                          <option value="CI">Carta d'Identità</option>
+                          <option value="PATENTE">Patente</option>
+                          <option value="PASSAPORTO">Passaporto</option>
+                        </select>
+                        <input type="text" formControlName="documento_numero" placeholder="Numero Documento *" class="px-2.5 py-1.5 rounded-lg border border-slate-200 text-xs sm:text-sm bg-white" />
+                      </div>
+                      <div class="flex justify-end gap-2">
+                        <button
+                          type="button"
+                          (click)="cancelEditDelegate()"
+                          class="px-3 py-1.5 rounded-lg border border-slate-200 bg-white text-slate-600 hover:bg-slate-100 text-xs font-semibold cursor-pointer"
+                        >
+                          Annulla
+                        </button>
+                        <button
+                          type="button"
+                          (click)="saveEditDelegate(del.id)"
+                          [disabled]="editDelegateForm.invalid || isSavingDelegate()"
+                          class="px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          Salva
+                        </button>
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                      <div class="text-xs sm:text-sm">
+                        <p class="font-bold text-slate-800">{{ del.nome }} {{ del.cognome }} @if (del.relazione) { <span class="font-normal text-slate-500">({{ del.relazione }})</span> }</p>
+                        <p class="text-xs text-slate-500">
+                          Doc: {{ del.documento_tipo || 'CI' }} {{ del.documento_numero }}
+                          @if (del.telefono) { • Tel: {{ del.telefono }} }
+                        </p>
+                      </div>
+                      <div class="flex items-center gap-2 self-end sm:self-center">
+                        <button
+                          type="button"
+                          (click)="startEditDelegate(del)"
+                          class="px-3 py-1.5 rounded-lg border border-indigo-200 bg-white text-indigo-700 hover:bg-indigo-50 text-xs font-semibold cursor-pointer"
+                        >
+                          Modifica
+                        </button>
+                        <button
+                          type="button"
+                          (click)="removeDelegate(del.id)"
+                          class="px-3 py-1.5 rounded-lg border border-rose-200 bg-white text-rose-600 hover:bg-rose-50 text-xs font-semibold cursor-pointer"
+                        >
+                          Rimuovi
+                        </button>
+                      </div>
+                    </div>
+                  }
                 </div>
               }
             </div>
@@ -641,6 +686,7 @@ export class StudentEditComponent implements OnInit {
   readonly tutorValidationError = signal<string | null>(null);
 
   readonly delegates = signal<StudentDelegate[]>([]);
+  readonly editingDelegateId = signal<string | null>(null);
   readonly isSavingDelegate = signal<boolean>(false);
   readonly delegateMessage = signal<string | null>(null);
   readonly delegateError = signal<string | null>(null);
@@ -675,11 +721,11 @@ export class StudentEditComponent implements OnInit {
     birth_date: [''],
     birth_place: [''],
     residence: [''],
-    sub_lun: [true],
-    sub_mar: [true],
-    sub_mer: [true],
-    sub_gio: [true],
-    sub_ven: [true],
+    sub_lun: [false],
+    sub_mar: [false],
+    sub_mer: [false],
+    sub_gio: [false],
+    sub_ven: [false],
     weekly_meals: [0],
     emergency_contact_name: [''],
     emergency_contact_phone: [''],
@@ -692,6 +738,15 @@ export class StudentEditComponent implements OnInit {
   });
 
   delegateForm: FormGroup = this.fb.group({
+    nome: ['', Validators.required],
+    cognome: ['', Validators.required],
+    relazione: [''],
+    telefono: [''],
+    documento_tipo: ['CI'],
+    documento_numero: ['', Validators.required]
+  });
+
+  editDelegateForm: FormGroup = this.fb.group({
     nome: ['', Validators.required],
     cognome: ['', Validators.required],
     relazione: [''],
@@ -775,11 +830,11 @@ export class StudentEditComponent implements OnInit {
       birth_date: student.birth_date || '',
       birth_place: student.birth_place || '',
       residence: student.residence || '',
-      sub_lun: student.sub_lun ?? true,
-      sub_mar: student.sub_mar ?? true,
-      sub_mer: student.sub_mer ?? true,
-      sub_gio: student.sub_gio ?? true,
-      sub_ven: student.sub_ven ?? true,
+      sub_lun: student.sub_lun ?? false,
+      sub_mar: student.sub_mar ?? false,
+      sub_mer: student.sub_mer ?? false,
+      sub_gio: student.sub_gio ?? false,
+      sub_ven: student.sub_ven ?? false,
       weekly_meals: 0,
       emergency_contact_name: student.emergency_contact_name || '',
       emergency_contact_phone: student.emergency_contact_phone || '',
@@ -886,6 +941,43 @@ export class StudentEditComponent implements OnInit {
       error: err => {
         this.isSavingDelegate.set(false);
         this.delegateError.set('Errore salvataggio delegato: ' + err.message);
+      }
+    });
+  }
+
+  startEditDelegate(del: StudentDelegate): void {
+    this.editingDelegateId.set(del.id);
+    this.delegateError.set(null);
+    this.editDelegateForm.patchValue({
+      nome: del.nome || '',
+      cognome: del.cognome || '',
+      relazione: del.relazione || '',
+      telefono: del.telefono || '',
+      documento_tipo: del.documento_tipo || 'CI',
+      documento_numero: del.documento_numero || ''
+    });
+  }
+
+  cancelEditDelegate(): void {
+    this.editingDelegateId.set(null);
+  }
+
+  saveEditDelegate(delegateId: string): void {
+    if (this.editDelegateForm.invalid) return;
+    this.isSavingDelegate.set(true);
+    this.delegateError.set(null);
+
+    this.api.updateStudentDelegate(this.studentId(), delegateId, this.editDelegateForm.value).subscribe({
+      next: updated => {
+        this.isSavingDelegate.set(false);
+        this.delegates.update(list => list.map(d => d.id === delegateId ? updated : d));
+        this.editingDelegateId.set(null);
+        this.delegateMessage.set('Delegato aggiornato.');
+        setTimeout(() => this.delegateMessage.set(null), 3000);
+      },
+      error: err => {
+        this.isSavingDelegate.set(false);
+        this.delegateError.set('Errore aggiornamento delegato: ' + err.message);
       }
     });
   }

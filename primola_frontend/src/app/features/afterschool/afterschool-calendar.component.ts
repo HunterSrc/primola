@@ -537,62 +537,107 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
                 } @else {
                   <div class="space-y-1.5 max-h-80 overflow-y-auto pr-1">
                     @for (st of day.students; track st.student_id) {
+                      @let stStatus = getStudentStatus(st);
                       <div 
-                        class="p-2 rounded-xl border text-xs flex items-center justify-between transition-colors gap-2"
+                        class="p-2 rounded-xl border text-xs flex flex-col gap-1.5 transition-colors"
                         [ngClass]="{
-                          'bg-emerald-50/40 border-emerald-300': st.is_present,
-                          'bg-slate-50/50 border-slate-100 hover:bg-slate-100/60': !st.is_present
+                          'bg-emerald-50/40 border-emerald-300': stStatus === 'PRESENT',
+                          'bg-rose-50/40 border-rose-200': stStatus === 'ABSENT',
+                          'bg-slate-50/50 border-slate-100 hover:bg-slate-100/60': stStatus === 'PLANNED'
                         }"
                       >
-                        <!-- Clickable student name/presence for Teacher and Office/Admin -->
-                        <div 
-                          class="min-w-0 pr-1 flex-1 select-none"
-                          [class.cursor-pointer]="canTogglePresence()"
-                          (click)="canTogglePresence() ? toggleStudentPresence(day, st) : null"
-                          [title]="canTogglePresence() ? (st.is_present ? 'Clicca per segnare Assente' : 'Clicca per segnare Presente') : ''"
-                        >
-                          <div class="font-bold text-slate-800 truncate flex items-center gap-1.5 hover:text-teal-700 transition-colors">
-                            <span 
-                              class="w-2.5 h-2.5 rounded-full inline-block shrink-0 transition-colors"
-                              [ngClass]="st.is_present ? 'bg-emerald-500 shadow-xs' : 'bg-slate-300'"
-                              [title]="st.is_present ? 'Presente' : 'Non presente'"
-                            ></span>
-                            <span class="truncate" [class.text-emerald-950]="st.is_present">{{ st.last_name }} {{ st.first_name }}</span>
-                          </div>
-                          @if (st.school) {
-                            <div class="text-[10px] text-slate-400 truncate pl-4">
-                              {{ st.school }}
+                        <div class="flex items-center justify-between gap-2">
+                          <div class="min-w-0 pr-1 flex-1 select-none">
+                            <div class="font-bold text-slate-800 truncate flex items-center gap-1.5">
+                              <span 
+                                class="w-2.5 h-2.5 rounded-full inline-block shrink-0 transition-colors"
+                                [ngClass]="{
+                                  'bg-emerald-500 shadow-xs': stStatus === 'PRESENT',
+                                  'bg-rose-500': stStatus === 'ABSENT',
+                                  'bg-amber-400': stStatus === 'PLANNED'
+                                }"
+                                [title]="stStatus"
+                              ></span>
+                              <span class="truncate" [class.text-emerald-950]="stStatus === 'PRESENT'">{{ st.last_name }} {{ st.first_name }}</span>
+                              @if (st.package_alert_state === 'OVER_PACKAGE') {
+                                <span class="shrink-0 px-1.5 py-0.5 rounded-full text-[9px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                  Extra {{ st.days_present_month ?? 0 }}/{{ st.covered_days_month ?? 0 }}
+                                </span>
+                              }
                             </div>
-                          }
+                            @if (st.school) {
+                              <div class="text-[10px] text-slate-400 truncate pl-4">
+                                {{ st.school }}
+                              </div>
+                            }
+                          </div>
+
+                          <!-- Badge Mensa -->
+                          <div class="shrink-0 flex items-center gap-1">
+                            @if (canEditDayMeal(day)) {
+                              <button
+                                type="button"
+                                (click)="toggleStudentMeal(day, st)"
+                                [disabled]="stStatus !== 'PRESENT'"
+                                [title]="stStatus !== 'PRESENT' ? 'Mensa disponibile solo se Presente' : (st.has_meal ? 'Mensa attiva - Clicca per rimuovere' : 'Nessuna mensa - Clicca per attivare')"
+                                class="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md border transition-all disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                                [ngClass]="st.has_meal && stStatus === 'PRESENT' ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200 shadow-2xs' : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200'"
+                              >
+                                🍽️ {{ st.has_meal && stStatus === 'PRESENT' ? 'Mensa' : 'No Mensa' }}
+                              </button>
+                            } @else {
+                              @if (st.has_meal && stStatus === 'PRESENT') {
+                                <span 
+                                  class="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300"
+                                  title="Diritto a pasto / Mensa registrata"
+                                >
+                                  🍽️ Mensa
+                                </span>
+                              } @else {
+                                <span class="text-[10px] text-slate-300" title="Nessuna mensa">
+                                  —
+                                </span>
+                              }
+                            }
+                          </div>
                         </div>
 
-                        <!-- Badge Mensa: Cliccabile per Office/Admin, sola lettura per Teacher -->
-                        <div class="shrink-0 flex items-center gap-1">
-                          @if (canManageMeals()) {
+                        <!-- Selettore 3 stati (PLANNED / PRESENT / ABSENT) -->
+                        @if (canEditDayAttendance(day)) {
+                          <div class="grid grid-cols-3 gap-1 bg-white/80 p-0.5 rounded-lg border border-slate-200/80 text-[10px] font-bold">
                             <button
                               type="button"
-                              (click)="toggleStudentMeal(day, st)"
-                              [title]="st.has_meal ? 'Mensa attiva - Clicca per rimuovere' : 'Nessuna mensa - Clicca per attivare'"
-                              class="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md border transition-all cursor-pointer"
-                              [ngClass]="st.has_meal ? 'bg-amber-100 text-amber-800 border-amber-300 hover:bg-amber-200 shadow-2xs' : 'bg-slate-100 text-slate-400 border-slate-200 hover:bg-slate-200'"
+                              (click)="setStudentStatus(day, st, 'PLANNED')"
+                              class="py-1 rounded-md transition-colors cursor-pointer"
+                              [ngClass]="stStatus === 'PLANNED' ? 'bg-amber-500 text-white shadow-2xs' : 'text-slate-500 hover:bg-slate-100'"
                             >
-                              🍽️ {{ st.has_meal ? 'Mensa' : 'No Mensa' }}
+                              Previsto
                             </button>
-                          } @else {
-                            @if (st.has_meal) {
-                              <span 
-                                class="inline-flex items-center gap-0.5 text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-amber-100 text-amber-800 border border-amber-300"
-                                title="Diritto a pasto / Mensa registrata"
-                              >
-                                🍽️ Mensa
-                              </span>
-                            } @else {
-                              <span class="text-[10px] text-slate-300" title="Nessuna mensa">
-                                —
-                              </span>
+                            <button
+                              type="button"
+                              (click)="setStudentStatus(day, st, 'PRESENT')"
+                              class="py-1 rounded-md transition-colors cursor-pointer"
+                              [ngClass]="stStatus === 'PRESENT' ? 'bg-emerald-600 text-white shadow-2xs' : 'text-slate-500 hover:bg-slate-100'"
+                            >
+                              Presente
+                            </button>
+                            <button
+                              type="button"
+                              (click)="setStudentStatus(day, st, 'ABSENT')"
+                              class="py-1 rounded-md transition-colors cursor-pointer"
+                              [ngClass]="stStatus === 'ABSENT' ? 'bg-rose-600 text-white shadow-2xs' : 'text-slate-500 hover:bg-slate-100'"
+                            >
+                              Assente
+                            </button>
+                          </div>
+                        } @else {
+                          <div class="text-[10px] font-semibold text-slate-400 italic">
+                            Stato: {{ stStatus === 'PRESENT' ? 'Presente' : (stStatus === 'ABSENT' ? 'Assente' : 'Previsto') }}
+                            @if (authService.isTeacher() && !day.has_shift) {
+                              <span> (turno non assegnato)</span>
                             }
-                          }
-                        </div>
+                          </div>
+                        }
                       </div>
                     }
                   </div>
@@ -756,7 +801,15 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
                 />
               </div>
 
-              <div class="flex justify-end pt-1">
+              <div class="flex items-center justify-between gap-2 pt-1">
+                <button
+                  type="button"
+                  (click)="preloadSchoolHolidays()"
+                  [disabled]="preloadingHolidays()"
+                  class="px-3 py-1.5 text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-xl transition-all disabled:opacity-50 cursor-pointer"
+                >
+                  {{ preloadingHolidays() ? 'Precaricamento...' : '📅 Precarica Vacanze Scolastiche' }}
+                </button>
                 <button
                   type="button"
                   (click)="saveClosure()"
@@ -1057,6 +1110,7 @@ export class AfterschoolCalendarComponent implements OnInit {
   readonly closuresList = signal<ClosureDay[]>([]);
   readonly closuresLoading = signal<boolean>(false);
   readonly closureSaving = signal<boolean>(false);
+  readonly preloadingHolidays = signal<boolean>(false);
   readonly closureFormError = signal<string | null>(null);
 
   closureForm = {
@@ -1570,43 +1624,118 @@ export class AfterschoolCalendarComponent implements OnInit {
     });
   }
 
-  toggleStudentPresence(day: AfterschoolWeekDay, st: AfterschoolStudentScheduleItem): void {
-    if (!this.canTogglePresence()) return;
-    const previousState = !!st.is_present;
-    const newState = !previousState;
-    st.is_present = newState;
+  preloadSchoolHolidays(): void {
+    const refDate = this.currentDate();
+    const schoolYearStart = refDate.getMonth() >= 8 ? refDate.getFullYear() : refDate.getFullYear() - 1;
+    this.preloadingHolidays.set(true);
+    this.closureFormError.set(null);
+
+    this.api.preloadSchoolHolidays(schoolYearStart).subscribe({
+      next: (res) => {
+        this.preloadingHolidays.set(false);
+        this.copySuccessMessage.set(`Vacanze scolastiche ${schoolYearStart}/${schoolYearStart + 1} precaricate (${res?.created ?? 0} aggiunte).`);
+        this.loadClosuresList();
+        this.loadWeekSchedule();
+      },
+      error: (err) => {
+        this.preloadingHolidays.set(false);
+        this.closureFormError.set(err?.error?.error || 'Errore durante il precaricamento delle vacanze scolastiche.');
+      }
+    });
+  }
+
+  getStudentStatus(st: AfterschoolStudentScheduleItem): 'PLANNED' | 'PRESENT' | 'ABSENT' {
+    if (st.status === 'PLANNED' || st.status === 'PRESENT' || st.status === 'ABSENT') {
+      return st.status;
+    }
+    return st.is_present ? 'PRESENT' : 'PLANNED';
+  }
+
+  canEditDayAttendance(day: AfterschoolWeekDay): boolean {
+    if (this.authService.isAdmin() || this.authService.isOffice()) {
+      return true;
+    }
+    if (this.authService.isTeacher()) {
+      return Boolean(day.has_shift);
+    }
+    return false;
+  }
+
+  canEditDayMeal(day: AfterschoolWeekDay): boolean {
+    if (this.canManageMeals()) {
+      return true;
+    }
+    if (this.authService.isTeacher()) {
+      return Boolean(day.has_shift);
+    }
+    return false;
+  }
+
+  private recomputeDayCounts(day: AfterschoolWeekDay): void {
+    day.present_count = day.students.filter(s => this.getStudentStatus(s) === 'PRESENT').length;
+    day.absent_count = day.students.filter(s => this.getStudentStatus(s) === 'ABSENT').length;
+    day.unconfirmed_count = day.students.filter(s => this.getStudentStatus(s) === 'PLANNED').length;
+    day.meals_count = day.students.filter(s => s.has_meal && this.getStudentStatus(s) === 'PRESENT').length;
+  }
+
+  setStudentStatus(day: AfterschoolWeekDay, st: AfterschoolStudentScheduleItem, newStatus: 'PLANNED' | 'PRESENT' | 'ABSENT'): void {
+    if (!this.canEditDayAttendance(day)) return;
+    const prevStatus = this.getStudentStatus(st);
+    const prevIsPresent = !!st.is_present;
+    const prevHasMeal = !!st.has_meal;
+    const prevCanteenUsed = !!st.canteen_used;
+
+    st.status = newStatus;
+    st.is_present = newStatus === 'PRESENT';
+    if (newStatus !== 'PRESENT') {
+      st.has_meal = false;
+      st.canteen_used = false;
+    }
+    this.recomputeDayCounts(day);
 
     this.api.saveAttendancesBulk(day.date, [{
       student_id: st.student_id,
       first_name: st.first_name,
       last_name: st.last_name,
-      is_present: newState,
-      has_meal: !!st.has_meal
+      status: newStatus,
+      is_present: newStatus === 'PRESENT',
+      has_meal: newStatus === 'PRESENT' ? !!st.has_meal : false
     }]).subscribe({
       next: () => {
-        // Aggiornamento ottimistico confermato
+        // Aggiornamento confermato
       },
       error: (err) => {
-        console.error('Errore toggle presenza dal calendario:', err);
-        st.is_present = previousState;
+        console.error('Errore aggiornamento stato dal calendario:', err);
+        st.status = prevStatus;
+        st.is_present = prevIsPresent;
+        st.has_meal = prevHasMeal;
+        st.canteen_used = prevCanteenUsed;
+        this.recomputeDayCounts(day);
         alert('Impossibile aggiornare la presenza: ' + (err?.error?.error || err.message || 'Errore di rete'));
       }
     });
   }
 
+  toggleStudentPresence(day: AfterschoolWeekDay, st: AfterschoolStudentScheduleItem): void {
+    const current = this.getStudentStatus(st);
+    this.setStudentStatus(day, st, current === 'PRESENT' ? 'ABSENT' : 'PRESENT');
+  }
+
   toggleStudentMeal(day: AfterschoolWeekDay, st: AfterschoolStudentScheduleItem): void {
-    if (!this.canManageMeals()) return;
+    if (!this.canEditDayMeal(day)) return;
+    if (this.getStudentStatus(st) !== 'PRESENT') return;
     const previousState = !!st.has_meal;
     const newState = !previousState;
     st.has_meal = newState;
     st.canteen_used = newState;
-    day.meals_count = day.students.filter(s => s.has_meal).length;
+    this.recomputeDayCounts(day);
 
     this.api.saveAttendancesBulk(day.date, [{
       student_id: st.student_id,
       first_name: st.first_name,
       last_name: st.last_name,
-      is_present: !!st.is_present,
+      status: this.getStudentStatus(st),
+      is_present: true,
       has_meal: newState
     }]).subscribe({
       next: () => {
@@ -1616,7 +1745,7 @@ export class AfterschoolCalendarComponent implements OnInit {
         console.error('Errore toggle mensa dal calendario:', err);
         st.has_meal = previousState;
         st.canteen_used = previousState;
-        day.meals_count = day.students.filter(s => s.has_meal).length;
+        this.recomputeDayCounts(day);
         alert('Impossibile aggiornare la mensa: ' + (err?.error?.error || err.message || 'Errore di rete'));
       }
     });

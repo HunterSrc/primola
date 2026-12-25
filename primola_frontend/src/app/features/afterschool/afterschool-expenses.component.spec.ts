@@ -262,7 +262,8 @@ describe('AfterschoolExpensesComponent', () => {
       expense_date: '2026-10-15',
       category: 'MENSA',
       amount: 150.56,
-      description: 'Seconda fattura mensa'
+      description: 'Seconda fattura mensa',
+      receipt_reference: null
     });
     expect(component.showExpenseModal()).toBe(false);
 
@@ -282,7 +283,8 @@ describe('AfterschoolExpensesComponent', () => {
       expense_date: '2026-10-10',
       category: 'MENSA',
       amount: 350,
-      description: ''
+      description: '',
+      receipt_reference: null
     });
 
     // Close modal
@@ -349,5 +351,36 @@ describe('AfterschoolExpensesComponent', () => {
 
     confirmSpy.mockRestore();
     alertSpy.mockRestore();
+  });
+
+  it('should include receipt_reference in modal form, submission payload, and table', () => {
+    mockApi.getAfterschoolExpenses.mockReturnValue(of({
+      summary: { total_mensa: 50, total_altro: 0, total_expenses: 50, count: 1 },
+      expenses: [
+        {
+          id: 'exp-1',
+          expense_date: '2026-10-10',
+          category: 'MENSA',
+          amount: 50,
+          description: 'Catering',
+          receipt_reference: 'FT-2026/99'
+        }
+      ]
+    }));
+    const fixture = TestBed.createComponent(AfterschoolExpensesComponent);
+    const comp = fixture.componentInstance;
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.textContent).toContain('FT-2026/99');
+
+    comp.openNewExpenseModal();
+    comp.expenseForm.amount = 75;
+    comp.expenseForm.description = 'Materiale';
+    comp.expenseForm.receipt_reference = 'RIC-42';
+    comp.submitExpenseModal();
+
+    expect(mockApi.createAfterschoolExpense).toHaveBeenCalledWith(expect.objectContaining({
+      receipt_reference: 'RIC-42'
+    }));
   });
 });

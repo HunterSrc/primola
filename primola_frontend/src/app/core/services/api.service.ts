@@ -70,7 +70,7 @@ export class ApiService {
         return res.data.map(item => {
           const subDays = Array.isArray(item.giorni_abbonamento)
             ? item.giorni_abbonamento
-            : (item.giorni_abbonamento ? String(item.giorni_abbonamento).split(',').map(Number) : [1, 2, 3, 4, 5]);
+            : (item.giorni_abbonamento ? String(item.giorni_abbonamento).split(',').map(Number) : []);
 
           return {
             id: item.student_id || item.id,
@@ -98,7 +98,9 @@ export class ApiService {
             data_scadenza_tessera: item.data_scadenza_tessera ?? null,
             card_status: item.card_status,
             days_to_expiry: item.days_to_expiry ?? null,
-            is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta)
+            is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta),
+            delegates_count: item.delegates_count !== undefined ? Number(item.delegates_count) : undefined,
+            consents_summary: item.consents_summary
           };
         });
       }),
@@ -127,7 +129,9 @@ export class ApiService {
             }))
           : [];
 
-        const subDays = Array.isArray(item.giorni_abbonamento) ? item.giorni_abbonamento : [1, 2, 3, 4, 5];
+        const subDays = Array.isArray(item.giorni_abbonamento)
+          ? item.giorni_abbonamento
+          : (item.giorni_abbonamento ? String(item.giorni_abbonamento).split(',').map(Number) : []);
 
         return {
           id: item.id || id,
@@ -158,6 +162,8 @@ export class ApiService {
           card_status: item.card_status,
           days_to_expiry: item.days_to_expiry ?? null,
           is_anagrafica_incompleta: Boolean(item.is_anagrafica_incompleta),
+          delegates_count: item.delegates_count !== undefined ? Number(item.delegates_count) : undefined,
+          consents_summary: item.consents_summary,
           emergency_contact_name: item.emergency_contact_name || '',
           emergency_contact_phone: item.emergency_contact_phone || '',
           emergency_contact_relation: item.emergency_contact_relation || ''
@@ -319,6 +325,23 @@ export class ApiService {
           has_shift: true,
           records: this.getMockExpectedAttendances()
         });
+      })
+    );
+  }
+
+  getUnconfirmedAttendances(year: number, month: number): Observable<{ unconfirmed_days: string[]; total_unconfirmed?: number }> {
+    const params = new HttpParams()
+      .set('year', year.toString())
+      .set('month', month.toString());
+    return this.http.get<ApiResponse<any>>(`${this.baseUrl}/attendances/unconfirmed`, { params }).pipe(
+      map(res => {
+        if (Array.isArray(res.data)) {
+          return { unconfirmed_days: res.data };
+        }
+        return {
+          unconfirmed_days: Array.isArray(res.data?.unconfirmed_days) ? res.data.unconfirmed_days : (Array.isArray(res.data?.dates) ? res.data.dates : []),
+          total_unconfirmed: res.data?.total_unconfirmed
+        };
       })
     );
   }
@@ -835,6 +858,15 @@ export class ApiService {
     );
   }
 
+  preloadSchoolHolidays(schoolYearStart: number): Observable<{ created: number; skipped?: number; closures?: ClosureDay[] }> {
+    return this.http.post<ApiResponse<{ created: number; skipped?: number; closures?: ClosureDay[] }>>(
+      `${this.baseUrl}/afterschool/closures/preload-school-holidays`,
+      { school_year_start: schoolYearStart }
+    ).pipe(
+      map(res => res.data)
+    );
+  }
+
   // ================= PACCHETTI E TARIFFE DOPOSCUOLA (SOLO ADMIN) =================
   getAfterschoolPackages(referenceDate?: string): Observable<AfterschoolPackage[]> {
     let params = new HttpParams();
@@ -926,6 +958,7 @@ export class ApiService {
     category: AfterschoolExpenseCategory;
     amount: number;
     description?: string;
+    receipt_reference?: string | null;
   }): Observable<AfterschoolExpense> {
     return this.http.post<ApiResponse<AfterschoolExpense>>(
       `${this.baseUrl}/afterschool/expenses`,
@@ -942,6 +975,7 @@ export class ApiService {
       category?: AfterschoolExpenseCategory;
       amount?: number;
       description?: string;
+      receipt_reference?: string | null;
     }
   ): Observable<AfterschoolExpense> {
     return this.http.put<ApiResponse<AfterschoolExpense>>(

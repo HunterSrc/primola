@@ -71,6 +71,7 @@ describe('AfterschoolCalendarComponent', () => {
       getAfterschoolClosures: vi.fn().mockReturnValue(of([])),
       createAfterschoolClosure: vi.fn().mockReturnValue(of({ id: 'c-2', date: '2026-10-20', title: 'Chiusura' })),
       deleteAfterschoolClosure: vi.fn().mockReturnValue(of(true)),
+      preloadSchoolHolidays: vi.fn().mockReturnValue(of({ created: 12, skipped: 0 })),
       saveAttendancesBulk: vi.fn().mockReturnValue(of({ count: 1 })),
       copyPreviousWeekStudents: vi.fn().mockReturnValue(of({ copied_count: 5 })),
       copyPreviousWeekTeachers: vi.fn().mockReturnValue(of({ copied_count: 3 })),
@@ -384,6 +385,7 @@ describe('AfterschoolCalendarComponent', () => {
           student_id: 1,
           first_name: 'Leonardo',
           last_name: 'Bianchi',
+          status: 'PRESENT',
           is_present: true,
           has_meal: true
         }
@@ -1204,6 +1206,81 @@ describe('AfterschoolCalendarComponent', () => {
       expect(fixture.nativeElement.textContent).not.toContain('Popola da Settimana Tipo');
 
       confirmSpy.mockRestore();
+    });
+  });
+
+  describe('Go-live: 3-state selector, TEACHER shift guard, OVER_PACKAGE badge, and preloadSchoolHolidays', () => {
+    it('should update 3-state status, force has_meal=false when status !== PRESENT, and recompute day counts', () => {
+      const day: AfterschoolWeekDay = {
+        date: '2026-10-19',
+        day_name: 'Lunedì',
+        closure: null,
+        shifts: [],
+        students: [
+          {
+            student_id: 1,
+            first_name: 'Leo',
+            last_name: 'Bianchi',
+            status: 'PRESENT',
+            is_present: true,
+            has_meal: true,
+            package_alert_state: 'OVER_PACKAGE',
+            days_present_month: 9,
+            covered_days_month: 8
+          }
+        ],
+        total_teacher_hours: 3,
+        expected_students_count: 1,
+        present_count: 1,
+        absent_count: 0,
+        unconfirmed_count: 0,
+        meals_count: 1,
+        has_shift: true
+      };
+      component.schedule.set({ week_start: '2026-10-19', week_end: '2026-10-23', days: [day] });
+      fixture.detectChanges();
+
+      expect(fixture.nativeElement.textContent).toContain('Extra 9/8');
+
+      component.setStudentStatus(day, day.students[0], 'ABSENT');
+      expect(day.students[0].status).toBe('ABSENT');
+      expect(day.students[0].is_present).toBe(false);
+      expect(day.students[0].has_meal).toBe(false);
+      expect(day.present_count).toBe(0);
+      expect(day.absent_count).toBe(1);
+      expect(day.meals_count).toBe(0);
+      expect(mockApi.saveAttendancesBulk).toHaveBeenCalledWith('2026-10-19', [
+        expect.objectContaining({ student_id: 1, status: 'ABSENT', is_present: false, has_meal: false })
+      ]);
+    });
+
+    it('should allow TEACHER to edit status and meal only when day.has_shift === true', () => {
+      mockAuth.isOfficeSig.set(false);
+      mockAuth.isAdminSig.set(false);
+      mockAuth.isTeacherSig.set(true);
+      mockAuth.canManageStudentsSig.set(false);
+      mockAuth.canManageMealsSig.set(false);
+
+      const dayWithShift: AfterschoolWeekDay = { ...mockSchedule.days[0], has_shift: true };
+      const dayWithoutShift: AfterschoolWeekDay = { ...mockSchedule.days[0], has_shift: false };
+
+      expect(component.canEditDayAttendance(dayWithShift)).toBe(true);
+      expect(component.canEditDayMeal(dayWithShift)).toBe(true);
+      expect(component.canEditDayAttendance(dayWithoutShift)).toBe(false);
+      expect(component.canEditDayMeal(dayWithoutShift)).toBe(false);
+
+      mockApi.saveAttendancesBulk.mockClear();
+      component.setStudentStatus(dayWithoutShift, dayWithoutShift.students[0], 'PRESENT');
+      expect(mockApi.saveAttendancesBulk).not.toHaveBeenCalled();
+    });
+
+    it('should call preloadSchoolHolidays from Closures modal and reload closures & schedule', () => {
+      component.currentDate.set(new Date('2026-10-19T12:00:00Z'));
+      component.preloadSchoolHolidays();
+
+      expect(mockApi.preloadSchoolHolidays).toHaveBeenCalledWith(2026);
+      expect(mockApi.getAfterschoolClosures).toHaveBeenCalled();
+      expect(mockApi.getAfterschoolWeekSchedule).toHaveBeenCalled();
     });
   });
 });
