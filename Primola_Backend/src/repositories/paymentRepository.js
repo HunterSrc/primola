@@ -480,6 +480,35 @@ class PaymentRepository {
       });
     }
 
+    const paymentById = new Map();
+    for (const mov of movementsRes.rows) {
+      paymentById.set(mov.id, mov);
+    }
+    const packagePaymentByTariffId = new Map();
+    for (const a of allAllocRes.rows) {
+      if (a.allocation_type === 'PACKAGE' && a.tariff_id) {
+        const pay = paymentById.get(a.payment_id);
+        if (pay) {
+          packagePaymentByTariffId.set(a.tariff_id, pay);
+        }
+      }
+    }
+
+    // 5e. Giorni con presenze ancora PLANNED (< oggi) nel mese selezionato e nel mese precedente
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const unconfirmedRes = await db.query(
+      `SELECT date, COUNT(*)::int AS count
+       FROM attendances
+       WHERE date >= $1 AND date <= $2 AND date < $3 AND status = 'PLANNED'
+       GROUP BY date
+       ORDER BY date ASC`,
+      [prevFromDate, toDate, todayStr]
+    );
+    const unconfirmedDays = unconfirmedRes.rows.map(r => ({
+      date: formatDateOnly(r.date),
+      count: Number(r.count || 0)
+    }));
+
     // 6. Costruzione lista e calcolo totali
     let totalPackagesRevenue = 0;
     let totalExtraPending = 0;
@@ -488,7 +517,23 @@ class PaymentRepository {
     let totalMealsCollected = 0;
 
     const studentBillings = studentsRes.rows.map(stu => {
-      const assigned = packagesByStudent.get(stu.id) || [];
+      const assigned = (packagesByStudent.get(stu.id) || []).map(pkg => {
+        if (!pkg.is_paid) {
+          return {
+            ...pkg,
+            paid_at: null,
+            payment_method: null,
+            receipt_reference: null
+          };
+        }
+        const payInfo = packagePaymentByTariffId.get(pkg.id);
+        return {
+          ...pkg,
+          paid_at: pkg.paid_at || (payInfo ? formatDateOnly(payInfo.payment_date) : null),
+          payment_method: payInfo ? payInfo.payment_method : null,
+          receipt_reference: payInfo ? (payInfo.receipt_reference || null) : null
+        };
+      });
       const totalPaidPackages = assigned.reduce((acc, p) => acc + p.amount_paid, 0);
       const totalCoveredDays = assigned.reduce((acc, p) => acc + p.covered_days, 0);
 
@@ -612,6 +657,7 @@ class PaymentRepository {
       year: y,
       month: m,
       closures,
+      unconfirmed_days: unconfirmedDays,
       unit_rates: {
         one_off_fee: oneOffFee,
         meal_fee_student: mealFee
@@ -734,57 +780,63 @@ class PaymentRepository {
 
   /**
    * Salda gli extra e/o i pasti per lo studente nel mese specificato
+   * delegando atomicamente a collectPayment (afterschool_payments + allocations + settlements).
    */
-  async settleMonthlyExtrasAndMeals({ student_id, year, month, settle_extra = false, settle_meals = false, payment_method = null, notes = null }) {
+  async settleMonthlyExtrasAndMeals({
+    student_id,
+    year,
+    month,
+    settle_extra = false,
+    settle_meals = false,
+    payment_method = null,
+    payment_date = null,
+    receipt_reference = null,
+    notes = null,
+    created_by = null
+  }) {
     const y = parseInt(year, 10);
     const m = parseInt(month, 10);
+    if (!student_id) {
+      throw createHttpError(400, 'student_id obbligatorio');
+    }
+    if (Number.isNaN(y) || Number.isNaN(m) || m < 1 || m > 12) {
+      throw createHttpError(400, 'Valori year o month non validi');
+    }
 
-    const now = new Date();
+    const resolvedDate = payment_date && isValidDateString(payment_date)
+      ? payment_date
+      : new Date().toISOString().slice(0, 10);
 
-    const existingRes = await db.query(
+    const normalizedMethod = payment_method && String(payment_method).trim()
+      ? String(payment_method).trim().toUpperCase()
+      : 'CONTANTI';
+
+    const payment = await this.collectPayment({
+      student_id,
+      payment_date: resolvedDate,
+      payment_method: normalizedMethod,
+      receipt_reference: receipt_reference || null,
+      notes: notes || '',
+      tariff_ids: [],
+      extra_periods: settle_extra ? [{ year: y, month: m }] : [],
+      meals_periods: settle_meals ? [{ year: y, month: m }] : [],
+      created_by
+    });
+
+    const settlementRes = await db.query(
       `SELECT * FROM student_monthly_settlements WHERE student_id = $1 AND year = $2 AND month = $3`,
       [student_id, y, m]
     );
+    const settlement = settlementRes.rows[0] || {};
 
-    if (existingRes.rows.length === 0) {
-      const res = await db.query(
-        `INSERT INTO student_monthly_settlements
-         (student_id, year, month, extra_paid, extra_paid_at, meals_paid, meals_paid_at, payment_method, notes)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-         RETURNING *`,
-        [
-          student_id,
-          y,
-          m,
-          settle_extra,
-          settle_extra ? now : null,
-          settle_meals,
-          settle_meals ? now : null,
-          payment_method,
-          notes
-        ]
-      );
-      return res.rows[0];
-    } else {
-      const current = existingRes.rows[0];
-      const nextExtraPaid = settle_extra ? true : current.extra_paid;
-      const nextExtraPaidAt = settle_extra ? now : current.extra_paid_at;
-      const nextMealsPaid = settle_meals ? true : current.meals_paid;
-      const nextMealsPaidAt = settle_meals ? now : current.meals_paid_at;
-      const nextPaymentMethod = payment_method !== null ? payment_method : current.payment_method;
-      const nextNotes = notes !== null ? notes : current.notes;
-
-      const res = await db.query(
-        `UPDATE student_monthly_settlements
-         SET extra_paid = $1, extra_paid_at = $2,
-             meals_paid = $3, meals_paid_at = $4,
-             payment_method = $5, notes = $6, updated_at = NOW()
-         WHERE student_id = $7 AND year = $8 AND month = $9
-         RETURNING *`,
-        [nextExtraPaid, nextExtraPaidAt, nextMealsPaid, nextMealsPaidAt, nextPaymentMethod, nextNotes, student_id, y, m]
-      );
-      return res.rows[0];
-    }
+    return {
+      ...settlement,
+      payment_id: payment.id,
+      payment_date: payment.payment_date,
+      payment_method: payment.payment_method,
+      total_amount: payment.total_amount,
+      allocations: payment.allocations
+    };
   }
 
   /**

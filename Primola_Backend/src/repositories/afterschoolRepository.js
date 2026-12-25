@@ -1,5 +1,5 @@
 const db = require('../config/database');
-const { isItalianHoliday } = require('../utils/holidays');
+const { isItalianHoliday, getEasterSunday } = require('../utils/holidays');
 
 class AfterschoolRepository {
   /**
@@ -532,6 +532,153 @@ class AfterschoolRepository {
   }
 
   /**
+   * Recupera statistiche mensili (presenze PRESENT, giorni coperti da pacchetti, stato alert)
+   * per un elenco di studenti in un dato anno/mese.
+   */
+  async getStudentMonthlyPackageStats(studentIds, year, month) {
+    const statsMap = new Map();
+    if (!Array.isArray(studentIds) || studentIds.length === 0) {
+      return statsMap;
+    }
+
+    const y = parseInt(year, 10);
+    const m = parseInt(month, 10);
+    const monthStr = String(m).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const monthStart = `${y}-${monthStr}-01`;
+    const monthEnd = `${y}-${monthStr}-${String(lastDay).padStart(2, '0')}`;
+
+    const presencesRes = await db.query(
+      `SELECT student_id, COUNT(*)::int AS days_present
+       FROM attendances
+       WHERE student_id = ANY($1)
+         AND date >= $2
+         AND date <= $3
+         AND status = 'PRESENT'
+       GROUP BY student_id`,
+      [studentIds, monthStart, monthEnd]
+    );
+    const presentByStudent = new Map();
+    for (const p of presencesRes.rows) {
+      presentByStudent.set(p.student_id, Number(p.days_present || 0));
+    }
+
+    const coveredRes = await db.query(
+      `SELECT student_id, COALESCE(SUM(covered_days), 0)::int AS covered_days
+       FROM student_monthly_tariffs
+       WHERE student_id = ANY($1) AND year = $2 AND month = $3
+       GROUP BY student_id`,
+      [studentIds, y, m]
+    );
+    const coveredByStudent = new Map();
+    for (const c of coveredRes.rows) {
+      coveredByStudent.set(c.student_id, Number(c.covered_days || 0));
+    }
+
+    for (const sid of studentIds) {
+      const daysPresentMonth = presentByStudent.get(sid) || 0;
+      const coveredDaysMonth = coveredByStudent.get(sid) || 0;
+      let packageAlertState = 'OK';
+      if (coveredDaysMonth > 0 && daysPresentMonth > coveredDaysMonth) {
+        packageAlertState = 'OVER_PACKAGE';
+      } else if (coveredDaysMonth === 0 && daysPresentMonth > 0) {
+        packageAlertState = 'NO_PACKAGE';
+      }
+      statsMap.set(sid, {
+        days_present_month: daysPresentMonth,
+        covered_days_month: coveredDaysMonth,
+        package_alert_state: packageAlertState
+      });
+    }
+
+    return statsMap;
+  }
+
+  /**
+   * Precarica in modo idempotente le vacanze scolastiche standard (Natalizie 23/12..05/01
+   * e Pasquali Gio..Mar) per l'anno sociale schoolYearStart/(schoolYearStart+1)
+   * escludendo weekend e festività nazionali italiane.
+   */
+  async preloadSchoolHolidays(schoolYearStart) {
+    const startYear = parseInt(schoolYearStart, 10);
+    const endYear = startYear + 1;
+    const candidates = [];
+
+    const addRange = (fromUtc, toUtc, title, notes) => {
+      const cur = new Date(fromUtc.getTime());
+      while (cur.getTime() <= toUtc.getTime()) {
+        const dow = cur.getUTCDay();
+        const dateStr = cur.toISOString().slice(0, 10);
+        if (dow !== 0 && dow !== 6 && !isItalianHoliday(dateStr)) {
+          candidates.push({ date: dateStr, title, notes });
+        }
+        cur.setUTCDate(cur.getUTCDate() + 1);
+      }
+    };
+
+    // Vacanze Natalizie: 23/12/Y -> 05/01/(Y+1)
+    addRange(
+      new Date(Date.UTC(startYear, 11, 23)),
+      new Date(Date.UTC(endYear, 0, 5)),
+      `Vacanze Natalizie ${startYear}/${endYear}`,
+      'Chiusura scolastica natalizia'
+    );
+
+    // Vacanze Pasquali: Giovedì Santo (Pasqua - 3gg) -> Martedì dopo Pasquetta (Pasqua + 2gg)
+    const easter = getEasterSunday(endYear);
+    const easterThu = new Date(easter.getTime());
+    easterThu.setUTCDate(easter.getUTCDate() - 3);
+    const easterTue = new Date(easter.getTime());
+    easterTue.setUTCDate(easter.getUTCDate() + 2);
+    addRange(
+      easterThu,
+      easterTue,
+      `Vacanze Pasquali ${endYear}`,
+      'Chiusura scolastica pasquale'
+    );
+
+    const candidateDates = candidates.map(c => c.date);
+    const minCandidate = candidateDates[0];
+    const maxCandidate = candidateDates[candidateDates.length - 1];
+    const existingRes = await db.query(
+      `SELECT date FROM closure_days WHERE date >= $1 AND date <= $2`,
+      [minCandidate, maxCandidate]
+    );
+    const existingSet = new Set(
+      existingRes.rows.map(r => (typeof r.date === 'string' ? r.date.slice(0, 10) : new Date(r.date).toISOString().slice(0, 10)))
+    );
+
+    const inserted = [];
+    for (const item of candidates) {
+      if (existingSet.has(item.date)) continue;
+      const res = await db.query(
+        `INSERT INTO closure_days (date, title, notes)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (date) DO NOTHING
+         RETURNING id, date, title, notes`,
+        [item.date, item.title, item.notes]
+      );
+      if (res.rows.length > 0) {
+        inserted.push({
+          ...res.rows[0],
+          date: typeof res.rows[0].date === 'string'
+            ? res.rows[0].date.slice(0, 10)
+            : new Date(res.rows[0].date).toISOString().slice(0, 10)
+        });
+      }
+    }
+
+    return {
+      school_year_start: startYear,
+      school_year: `${startYear}/${endYear}`,
+      total_candidate_days: candidates.length,
+      inserted_count: inserted.length,
+      skipped_count: candidates.length - inserted.length,
+      inserted
+    };
+  }
+
+  /**
    * Elimina una data di chiusura per id
    */
   async deleteClosure(id) {
@@ -562,7 +709,7 @@ class AfterschoolRepository {
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
     const query = `
-      SELECT e.id, e.expense_date, e.category, e.amount, e.description,
+      SELECT e.id, e.expense_date, e.category, e.amount, e.description, e.receipt_reference,
              e.created_by, e.created_at, e.updated_at,
              COALESCE(u.first_name, u.nome) AS creator_first_name,
              COALESCE(u.last_name, u.cognome) AS creator_last_name
@@ -580,6 +727,7 @@ class AfterschoolRepository {
       category: row.category,
       amount: Number(row.amount || 0),
       description: row.description || '',
+      receipt_reference: row.receipt_reference || null,
       created_by: row.created_by || null,
       created_by_name: row.creator_first_name
         ? `${row.creator_first_name} ${row.creator_last_name || ''}`.trim()
@@ -594,7 +742,7 @@ class AfterschoolRepository {
    */
   async findExpenseById(id) {
     const query = `
-      SELECT e.id, e.expense_date, e.category, e.amount, e.description,
+      SELECT e.id, e.expense_date, e.category, e.amount, e.description, e.receipt_reference,
              e.created_by, e.created_at, e.updated_at,
              COALESCE(u.first_name, u.nome) AS creator_first_name,
              COALESCE(u.last_name, u.cognome) AS creator_last_name
@@ -613,6 +761,7 @@ class AfterschoolRepository {
       category: row.category,
       amount: Number(row.amount || 0),
       description: row.description || '',
+      receipt_reference: row.receipt_reference || null,
       created_by: row.created_by || null,
       created_by_name: row.creator_first_name
         ? `${row.creator_first_name} ${row.creator_last_name || ''}`.trim()
@@ -625,10 +774,10 @@ class AfterschoolRepository {
   /**
    * Crea una nuova nota spesa per il doposcuola
    */
-  async createExpense({ expense_date, category, amount, description = '', created_by = null }) {
+  async createExpense({ expense_date, category, amount, description = '', receipt_reference = null, created_by = null }) {
     const query = `
-      INSERT INTO afterschool_expenses (expense_date, category, amount, description, created_by)
-      VALUES ($1, $2, $3, $4, $5)
+      INSERT INTO afterschool_expenses (expense_date, category, amount, description, receipt_reference, created_by)
+      VALUES ($1, $2, $3, $4, $5, $6)
       RETURNING id
     `;
     const result = await db.query(query, [
@@ -636,6 +785,7 @@ class AfterschoolRepository {
       category,
       Number(amount),
       description || '',
+      receipt_reference || null,
       created_by || null
     ]);
     return this.findExpenseById(result.rows[0].id);
@@ -644,13 +794,15 @@ class AfterschoolRepository {
   /**
    * Aggiorna una nota spesa esistente
    */
-  async updateExpense(id, { expense_date, category, amount, description }) {
+  async updateExpense(id, { expense_date, category, amount, description, receipt_reference }) {
+    const hasReceiptRef = receipt_reference !== undefined;
     const query = `
       UPDATE afterschool_expenses
       SET expense_date = COALESCE($2, expense_date),
           category = COALESCE($3, category),
           amount = COALESCE($4, amount),
           description = COALESCE($5, description),
+          receipt_reference = CASE WHEN $6::boolean THEN $7 ELSE receipt_reference END,
           updated_at = NOW()
       WHERE id = $1
       RETURNING id
@@ -660,7 +812,9 @@ class AfterschoolRepository {
       expense_date || null,
       category || null,
       amount !== undefined && amount !== null ? Number(amount) : null,
-      description !== undefined ? description : null
+      description !== undefined ? description : null,
+      hasReceiptRef,
+      hasReceiptRef ? (receipt_reference || null) : null
     ]);
     if (result.rows.length === 0) return null;
     return this.findExpenseById(id);

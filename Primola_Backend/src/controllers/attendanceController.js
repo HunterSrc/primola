@@ -117,6 +117,35 @@ exports.bulkUpsert = async (req, res, next) => {
   }
 };
 
+exports.getUnconfirmed = async (req, res, next) => {
+  try {
+    const { year, month } = req.query;
+    let y;
+    let m;
+
+    if (year !== undefined || month !== undefined) {
+      y = parseInt(year, 10);
+      m = parseInt(month, 10);
+      if (Number.isNaN(y) || Number.isNaN(m) || m < 1 || m > 12) {
+        return sendError(res, 400, 'Valori year o month non validi.');
+      }
+    } else {
+      const now = new Date();
+      y = now.getUTCFullYear();
+      m = now.getUTCMonth() + 1;
+    }
+
+    const dates = await attendanceRepository.getUnconfirmedDates({ year: y, month: m });
+    return sendSuccess(res, 200, {
+      year: y,
+      month: m,
+      dates
+    });
+  } catch (error) {
+    next(error);
+  }
+};
+
 exports.removeAttendance = async (req, res, next) => {
   const { date, studentId } = req.params;
 

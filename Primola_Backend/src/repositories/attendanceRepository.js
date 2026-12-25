@@ -249,11 +249,94 @@ const bulkUpsertAttendances = async (attendancesList) => {
   }
 };
 
+/**
+ * Recupera le date (< oggi) nel mese richiesto che hanno ancora presenze PLANNED,
+ * con conteggio e docenti di turno in ciascuna data.
+ */
+const getUnconfirmedDates = async ({ year, month } = {}) => {
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const params = [todayStr];
+  const conditions = [`date < $1`, `status = 'PLANNED'`];
+
+  if (year !== undefined && month !== undefined) {
+    const y = parseInt(year, 10);
+    const m = parseInt(month, 10);
+    const mStr = String(m).padStart(2, '0');
+    const lastDay = new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const monthStart = `${y}-${mStr}-01`;
+    const monthEnd = `${y}-${mStr}-${String(lastDay).padStart(2, '0')}`;
+    params.push(monthStart, monthEnd);
+    conditions.push(`date >= $${params.length - 1} AND date <= $${params.length}`);
+  }
+
+  const datesRes = await db.query(
+    `SELECT date, COUNT(*)::int AS unconfirmed_count
+     FROM attendances
+     WHERE ${conditions.join(' AND ')}
+     GROUP BY date
+     ORDER BY date ASC`,
+    params
+  );
+
+  if (datesRes.rows.length === 0) {
+    return [];
+  }
+
+  const dateStrings = datesRes.rows.map(r =>
+    typeof r.date === 'string' ? r.date.slice(0, 10) : new Date(r.date).toISOString().slice(0, 10)
+  );
+
+  const dateSet = new Set(dateStrings);
+  const minDate = dateStrings[0];
+  const maxDate = dateStrings[dateStrings.length - 1];
+
+  const shiftsRes = await db.query(
+    `SELECT ts.shift_date, ts.user_id, ts.start_time, ts.end_time,
+            u.email,
+            COALESCE(u.first_name, u.nome) AS first_name,
+            COALESCE(u.last_name, u.cognome) AS last_name
+     FROM teacher_shifts ts
+     JOIN users u ON ts.user_id = u.id
+     WHERE ts.shift_date >= $1 AND ts.shift_date <= $2
+     ORDER BY ts.shift_date ASC, ts.start_time ASC, COALESCE(u.last_name, u.cognome) ASC`,
+    [minDate, maxDate]
+  );
+
+  const teachersByDate = new Map();
+  for (const s of shiftsRes.rows) {
+    const sDate = typeof s.shift_date === 'string'
+      ? s.shift_date.slice(0, 10)
+      : new Date(s.shift_date).toISOString().slice(0, 10);
+    if (!dateSet.has(sDate)) continue;
+    if (!teachersByDate.has(sDate)) {
+      teachersByDate.set(sDate, []);
+    }
+    teachersByDate.get(sDate).push({
+      user_id: s.user_id,
+      first_name: s.first_name,
+      last_name: s.last_name,
+      email: s.email,
+      start_time: s.start_time ? s.start_time.substring(0, 5) : '',
+      end_time: s.end_time ? s.end_time.substring(0, 5) : ''
+    });
+  }
+
+  return datesRes.rows.map((r, idx) => {
+    const dStr = dateStrings[idx];
+    return {
+      date: dStr,
+      unconfirmed_count: Number(r.unconfirmed_count || 0),
+      teachers: teachersByDate.get(dStr) || []
+    };
+  });
+};
+
 module.exports = {
   VALID_STATUSES,
   normalizeAttendanceState,
   hasTeacherShiftOnDate,
   getExpectedStudents,
   bulkUpsertAttendances,
-  deleteAttendance
+  deleteAttendance,
+  getUnconfirmedDates
 };

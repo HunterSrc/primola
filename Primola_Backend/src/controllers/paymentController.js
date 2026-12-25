@@ -92,7 +92,17 @@ class PaymentController {
    */
   async settleMonthly(req, res, next) {
     try {
-      const { student_id, year, month, settle_extra, settle_meals, payment_method, notes } = req.body;
+      const {
+        student_id,
+        year,
+        month,
+        settle_extra,
+        settle_meals,
+        payment_method,
+        payment_date,
+        receipt_reference,
+        notes
+      } = req.body;
 
       if (!student_id || !year || !month) {
         return sendError(res, 400, 'Parametri student_id, year e month obbligatori');
@@ -105,7 +115,10 @@ class PaymentController {
         settle_extra: !!settle_extra,
         settle_meals: !!settle_meals,
         payment_method: payment_method || null,
-        notes
+        payment_date: payment_date || null,
+        receipt_reference: receipt_reference || null,
+        notes,
+        created_by: req.user?.id || null
       });
 
       return sendSuccess(res, 200, result);
