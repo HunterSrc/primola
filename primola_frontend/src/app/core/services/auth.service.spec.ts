@@ -695,7 +695,7 @@ describe('AuthService', () => {
       expect(mockHttp.post).toHaveBeenCalledWith('/api/users/u2/reset-password', {});
 
       service.resetUserPassword('u2', 'CustomPass123!').subscribe();
-      expect(mockHttp.post).toHaveBeenCalledWith('/api/users/u2/reset-password', { newPassword: 'CustomPass123!' });
+      expect(mockHttp.post).toHaveBeenCalledWith('/api/users/u2/reset-password', { temporary_password: 'CustomPass123!' });
     });
 
     it('should call POST /api/auth/change-password and clear mustChangePassword on success', () => {

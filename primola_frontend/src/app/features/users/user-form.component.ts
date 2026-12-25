@@ -704,7 +704,7 @@ export class UserFormComponent implements OnInit {
       next: (res) => {
         this.adminResetSaving.set(false);
         this.adminResetSuccess.set(true);
-        const temp = res?.data?.temporaryPassword || res?.data?.tempPassword;
+        const temp = (res?.data as any)?.temporary_password ?? res?.data?.temporaryPassword ?? res?.data?.tempPassword;
         this.adminResetMessage.set(
           temp
             ? `Password reimpostata. Password temporanea: ${temp}`

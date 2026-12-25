@@ -27,6 +27,8 @@ export interface AuditLogEntry {
 
 export interface AuditLogsFilter {
   entityType?: AuditEntityType | string;
+  from?: string;
+  to?: string;
   startDate?: string;
   endDate?: string;
   limit?: number;
@@ -45,17 +47,16 @@ export class AuditService {
     if (filter?.entityType && filter.entityType !== 'ALL') {
       params = params.set('entityType', filter.entityType);
     }
-    if (filter?.startDate) {
-      params = params.set('startDate', filter.startDate);
+    const from = filter?.from ?? filter?.startDate;
+    const to = filter?.to ?? filter?.endDate;
+    if (from) {
+      params = params.set('from', from);
     }
-    if (filter?.endDate) {
-      params = params.set('endDate', filter.endDate);
+    if (to) {
+      params = params.set('to', to);
     }
     if (filter?.limit != null) {
       params = params.set('limit', String(filter.limit));
-    }
-    if (filter?.offset != null) {
-      params = params.set('offset', String(filter.offset));
     }
 
     return this.http.get<ApiResponse<AuditLogEntry[]>>(this.baseUrl, { params }).pipe(

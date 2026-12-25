@@ -1,4 +1,5 @@
 const paymentRepo = require('../repositories/paymentRepository');
+const auditRepository = require('../repositories/auditRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 
 class PaymentController {
@@ -46,6 +47,15 @@ class PaymentController {
         notes
       });
 
+      await auditRepository.logAction({
+        req,
+        entityType: 'PAYMENT',
+        entityId: assigned?.id || null,
+        action: 'ASSIGN_TARIFF',
+        summary: `Assegnato pacchetto ${package_id} allo studente ${student_id} (${month}/${year})`,
+        details: { student_id, year, month, package_id }
+      });
+
       return sendSuccess(res, 201, assigned);
     } catch (error) {
       next(error);
@@ -80,6 +90,16 @@ class PaymentController {
       if (!removed) {
         return sendError(res, 404, 'Assegnazione non trovata');
       }
+
+      await auditRepository.logAction({
+        req,
+        entityType: 'PAYMENT',
+        entityId: assignmentId,
+        action: 'REMOVE_TARIFF',
+        summary: `Rimossa assegnazione pacchetto ${assignmentId}`,
+        details: { assignment_id: assignmentId }
+      });
+
       return sendSuccess(res, 200, removed);
     } catch (error) {
       next(error);
@@ -156,6 +176,23 @@ class PaymentController {
         created_by: req.user?.id || null
       });
 
+      await auditRepository.logAction({
+        req,
+        entityType: 'PAYMENT',
+        entityId: result?.id || null,
+        action: 'CREATE',
+        summary: `Registrato incasso studente ${student_id} (${payment_method || 'N/D'})`,
+        details: {
+          student_id,
+          payment_date: payment_date || null,
+          payment_method: payment_method || null,
+          amount: result?.total_amount ?? result?.amount ?? null,
+          tariff_ids: tariff_ids || [],
+          extra_periods: extra_periods || [],
+          meals_periods: meals_periods || []
+        }
+      });
+
       return sendSuccess(res, 201, result);
     } catch (error) {
       next(error);
@@ -173,6 +210,16 @@ class PaymentController {
       if (!result) {
         return sendError(res, 404, 'Movimento di cassa non trovato');
       }
+
+      await auditRepository.logAction({
+        req,
+        entityType: 'PAYMENT',
+        entityId: paymentId,
+        action: 'DELETE',
+        summary: `Stornato movimento di cassa ${paymentId}`,
+        details: { payment_id: paymentId }
+      });
+
       return sendSuccess(res, 200, result);
     } catch (error) {
       next(error);

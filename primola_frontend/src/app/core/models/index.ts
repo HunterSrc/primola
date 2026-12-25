@@ -265,7 +265,7 @@ export interface MonthlyPlanItem {
 
 export type UserGroup = 'ADMIN' | 'OFFICE' | 'TEACHER';
 export type UserRole = UserGroup | 'STAFF';
-export type UserStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type UserStatus = 'PENDING' | 'APPROVED' | 'REJECTED' | 'DISABLED';
 
 export interface User {
   id: string | number;
@@ -278,6 +278,8 @@ export interface User {
   groups?: UserGroup[];
   role?: UserRole;
   token?: string;
+  password_reset_requested_at?: string | null;
+  must_change_password?: boolean;
   afterschool_assignment?: AfterschoolAssignment | null;
   created_at?: string;
   updated_at?: string;

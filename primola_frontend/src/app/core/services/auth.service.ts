@@ -92,9 +92,9 @@ export class AuthService {
   resetUserPassword(
     userId: string | number,
     newPassword?: string
-  ): Observable<ApiResponse<{ message: string; temporaryPassword?: string; tempPassword?: string }>> {
-    const body = newPassword ? { newPassword } : {};
-    return this.http.post<ApiResponse<{ message: string; temporaryPassword?: string; tempPassword?: string }>>(
+  ): Observable<ApiResponse<{ message: string; temporary_password?: string; temporaryPassword?: string; tempPassword?: string }>> {
+    const body = newPassword ? { temporary_password: newPassword } : {};
+    return this.http.post<ApiResponse<{ message: string; temporary_password?: string; temporaryPassword?: string; tempPassword?: string }>>(
       `/api/users/${userId}/reset-password`,
       body
     );

@@ -466,7 +466,7 @@ export class UsersListComponent implements OnInit {
         this.users.update(list =>
           list.map(u => u.id === user.id ? { ...u, password_reset_requested_at: null } : u)
         );
-        const temp = res?.data?.temporaryPassword || res?.data?.tempPassword;
+        const temp = (res?.data as any)?.temporary_password ?? res?.data?.temporaryPassword ?? res?.data?.tempPassword;
         alert(
           temp
             ? `Password reimpostata per ${user.email}. Password temporanea: ${temp}`

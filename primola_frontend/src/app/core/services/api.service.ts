@@ -14,6 +14,7 @@ import {
   StudentConsent,
   ConsentType,
   User,
+  UserStatus,
   Project,
   ProjectReportData,
   CourseExpense,
@@ -329,17 +330,22 @@ export class ApiService {
     );
   }
 
-  getUnconfirmedAttendances(year: number, month: number): Observable<{ unconfirmed_days: string[]; total_unconfirmed?: number }> {
+  getUnconfirmedAttendances(year: number, month: number): Observable<{ unconfirmed_days: string[]; dates?: any[]; total_unconfirmed?: number }> {
     const params = new HttpParams()
       .set('year', year.toString())
       .set('month', month.toString());
     return this.http.get<ApiResponse<any>>(`${this.baseUrl}/attendances/unconfirmed`, { params }).pipe(
       map(res => {
         if (Array.isArray(res.data)) {
-          return { unconfirmed_days: res.data };
+          return { unconfirmed_days: res.data.map((d: any) => (typeof d === 'string' ? d : d?.date)).filter(Boolean) };
         }
+        const rawDates = Array.isArray(res.data?.unconfirmed_days)
+          ? res.data.unconfirmed_days
+          : (Array.isArray(res.data?.dates) ? res.data.dates : []);
+        const unconfirmedDays = rawDates.map((d: any) => (typeof d === 'string' ? d : d?.date)).filter(Boolean);
         return {
-          unconfirmed_days: Array.isArray(res.data?.unconfirmed_days) ? res.data.unconfirmed_days : (Array.isArray(res.data?.dates) ? res.data.dates : []),
+          unconfirmed_days: unconfirmedDays,
+          ...(Array.isArray(res.data?.dates) ? { dates: res.data.dates } : {}),
           total_unconfirmed: res.data?.total_unconfirmed
         };
       })
@@ -681,7 +687,7 @@ export class ApiService {
     );
   }
 
-  updateUserStatus(id: string | number, status: 'PENDING' | 'APPROVED' | 'REJECTED'): Observable<User> {
+  updateUserStatus(id: string | number, status: UserStatus): Observable<User> {
     return this.http.patch<ApiResponse<User>>(`${this.baseUrl}/users/${id}/status`, { status }).pipe(
       map(res => res.data)
     );
@@ -859,11 +865,18 @@ export class ApiService {
   }
 
   preloadSchoolHolidays(schoolYearStart: number): Observable<{ created: number; skipped?: number; closures?: ClosureDay[] }> {
-    return this.http.post<ApiResponse<{ created: number; skipped?: number; closures?: ClosureDay[] }>>(
+    return this.http.post<ApiResponse<any>>(
       `${this.baseUrl}/afterschool/closures/preload-school-holidays`,
       { school_year_start: schoolYearStart }
     ).pipe(
-      map(res => res.data)
+      map(res => {
+        const d = res.data || {};
+        return {
+          created: d.created ?? d.inserted_count ?? 0,
+          skipped: d.skipped ?? d.skipped_count ?? 0,
+          ...(d.closures !== undefined || d.inserted !== undefined ? { closures: d.closures ?? d.inserted } : {})
+        };
+      })
     );
   }
 

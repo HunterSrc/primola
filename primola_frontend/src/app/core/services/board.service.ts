@@ -59,9 +59,8 @@ export class BoardService {
       if (filter === 'UNREAD') {
         params = params.set('unreadOnly', 'true');
       } else {
-        params = params.set('workflowStatus', filter);
+        params = params.set('status', filter);
       }
-      params = params.set('filter', filter);
     }
 
     return this.http.get<ApiResponse<BoardMessage[]>>(this.baseUrl, { params }).pipe(
@@ -78,7 +77,7 @@ export class BoardService {
         const data = (res as any)?.data ?? res;
         return {
           unread_count: Number(data?.unread_count ?? data?.unreadCount ?? 0),
-          da_gestire_count: Number(data?.da_gestire_count ?? data?.daGestireCount ?? 0)
+          da_gestire_count: Number(data?.to_handle_count ?? data?.da_gestire_count ?? data?.daGestireCount ?? 0)
         };
       }),
       tap(summary => {

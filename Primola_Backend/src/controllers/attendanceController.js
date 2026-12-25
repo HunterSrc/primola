@@ -1,4 +1,5 @@
 const attendanceRepository = require('../repositories/attendanceRepository');
+const auditRepository = require('../repositories/auditRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 const { getUserGroups } = require('../middlewares/authMiddleware');
 
@@ -108,6 +109,16 @@ exports.bulkUpsert = async (req, res, next) => {
     }
 
     const result = await attendanceRepository.bulkUpsertAttendances(processedAttendances);
+    const dates = [...new Set(processedAttendances.map(a => a.date).filter(Boolean))];
+    await auditRepository.logAction({
+      req,
+      entityType: 'ATTENDANCE',
+      entityId: dates.length === 1 ? dates[0] : null,
+      action: 'BULK_UPSERT',
+      summary: `Salvate ${result.length} presenze (${dates.join(', ') || 'data N/D'})`,
+      details: { count: result.length, dates }
+    });
+
     return sendSuccess(res, 200, {
       message: `${result.length} presenze elaborate (inserite o aggiornate).`,
       records: result
@@ -159,6 +170,16 @@ exports.removeAttendance = async (req, res, next) => {
 
   try {
     const deleted = await attendanceRepository.deleteAttendance(studentId, date);
+    if (deleted) {
+      await auditRepository.logAction({
+        req,
+        entityType: 'ATTENDANCE',
+        entityId: `${studentId}_${date}`,
+        action: 'DELETE',
+        summary: `Rimossa presenza studente ${studentId} per il ${date}`,
+        details: { student_id: studentId, date }
+      });
+    }
     return sendSuccess(res, 200, {
       message: deleted ? 'Presenza rimossa con successo.' : 'Nessuna presenza salvata da rimuovere per questa data.',
       removed: !!deleted
