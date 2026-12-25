@@ -727,6 +727,144 @@ describe('Afterschool Assignments API Tests', () => {
 
       await db.query(`DELETE FROM closure_days WHERE date = '2027-01-19'`);
     });
+
+    it('supports receipt_reference on afterschool_expenses (create, list, update, max 120 chars)', async () => {
+      const tooLong = 'X'.repeat(121);
+      const badRes = await request(app)
+        .post('/api/afterschool/expenses')
+        .set('Authorization', `Bearer ${officeToken}`)
+        .send({
+          expense_date: '2027-01-10',
+          category: 'MENSA',
+          amount: 45,
+          description: 'Spesa mensa',
+          receipt_reference: tooLong
+        });
+      expect(badRes.status).toBe(400);
+
+      const createRes = await request(app)
+        .post('/api/afterschool/expenses')
+        .set('Authorization', `Bearer ${officeToken}`)
+        .send({
+          expense_date: '2027-01-10',
+          category: 'MENSA',
+          amount: 45,
+          description: 'Spesa mensa',
+          receipt_reference: 'FATT-2027-01'
+        });
+      expect(createRes.status).toBe(201);
+      expect(createRes.body.data.receipt_reference).toBe('FATT-2027-01');
+      const expId = createRes.body.data.id;
+
+      const listRes = await request(app)
+        .get('/api/afterschool/expenses?year=2027&month=1')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(listRes.status).toBe(200);
+      const found = listRes.body.data.expenses.find(e => e.id === expId);
+      expect(found.receipt_reference).toBe('FATT-2027-01');
+
+      const updateRes = await request(app)
+        .put(`/api/afterschool/expenses/${expId}`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ receipt_reference: 'FATT-2027-01-REV' });
+      expect(updateRes.status).toBe(200);
+      expect(updateRes.body.data.receipt_reference).toBe('FATT-2027-01-REV');
+    });
+
+    it('GET /api/afterschool/week-summary enriches students with package_alert_state and hides NO_PACKAGE as OK for TEACHER', async () => {
+      // luigiId ha 1 presenza PRESENT su 2027-01-12 e nessun pacchetto -> NO_PACKAGE per ADMIN, OK per TEACHER
+      await db.query(
+        `INSERT INTO attendances (student_id, date, status, is_present, canteen_used)
+         VALUES ($1, '2027-01-12', 'PRESENT', true, false)
+         ON CONFLICT (student_id, date) DO UPDATE SET status = 'PRESENT', is_present = true`,
+        [luigiId]
+      );
+      // marioId ha covered_days=1 per 2027-01; assicuriamo 2 presenze PRESENT nel mese -> OVER_PACKAGE
+      await db.query(
+        `INSERT INTO attendances (student_id, date, status, is_present, canteen_used)
+         VALUES
+           ($1, '2027-01-12', 'PRESENT', true, false),
+           ($1, '2027-01-13', 'PRESENT', true, false)
+         ON CONFLICT (student_id, date) DO UPDATE SET status = 'PRESENT', is_present = true`,
+        [marioId]
+      );
+
+      const adminWeek = await request(app)
+        .get('/api/afterschool/week-summary?start_date=2027-01-11')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(adminWeek.status).toBe(200);
+      const adminTue = adminWeek.body.data.days.find(d => d.date === testDate);
+      const adminMario = adminTue.students.find(s => s.student_id === marioId);
+      const adminLuigi = adminTue.students.find(s => s.student_id === luigiId);
+      expect(adminMario.days_present_month).toBeGreaterThanOrEqual(2);
+      expect(adminMario.covered_days_month).toBe(1);
+      expect(adminMario.package_alert_state).toBe('OVER_PACKAGE');
+      expect(adminLuigi.days_present_month).toBeGreaterThanOrEqual(1);
+      expect(adminLuigi.covered_days_month).toBe(0);
+      expect(adminLuigi.package_alert_state).toBe('NO_PACKAGE');
+
+      const teacherWeek = await request(app)
+        .get('/api/afterschool/week-summary?start_date=2027-01-11')
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(teacherWeek.status).toBe(200);
+      const teacherTue = teacherWeek.body.data.days.find(d => d.date === testDate);
+      const teacherMario = teacherTue.students.find(s => s.student_id === marioId);
+      const teacherLuigi = teacherTue.students.find(s => s.student_id === luigiId);
+      expect(teacherMario.package_alert_state).toBe('OVER_PACKAGE');
+      expect(teacherLuigi.package_alert_state).toBe('OK');
+    });
+
+    it('POST /api/afterschool/closures/preload-school-holidays idempotently inserts Christmas and Easter weekdays', async () => {
+      const forbiddenRes = await request(app)
+        .post('/api/afterschool/closures/preload-school-holidays')
+        .set('Authorization', `Bearer ${teacherToken}`)
+        .send({ school_year_start: 2027 });
+      expect(forbiddenRes.status).toBe(403);
+
+      const firstRes = await request(app)
+        .post('/api/afterschool/closures/preload-school-holidays')
+        .set('Authorization', `Bearer ${officeToken}`)
+        .send({ school_year_start: 2027 });
+      expect(firstRes.status).toBe(200);
+      expect(firstRes.body.data.school_year).toBe('2027/2028');
+      expect(firstRes.body.data.inserted_count).toBeGreaterThan(0);
+
+      const secondRes = await request(app)
+        .post('/api/afterschool/closures/preload-school-holidays')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ school_year_start: 2027 });
+      expect(secondRes.status).toBe(200);
+      expect(secondRes.body.data.inserted_count).toBe(0);
+      expect(secondRes.body.data.skipped_count).toBe(firstRes.body.data.total_candidate_days);
+    });
+
+    it('GET /api/attendances/unconfirmed returns past PLANNED dates with teachers on shift for ADMIN/OFFICE', async () => {
+      const forbiddenRes = await request(app)
+        .get('/api/attendances/unconfirmed?year=2026&month=11')
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(forbiddenRes.status).toBe(403);
+
+      await db.query(
+        `INSERT INTO attendances (student_id, date, status, is_present, canteen_used)
+         VALUES ($1, '2026-11-19', 'PLANNED', false, false)
+         ON CONFLICT (student_id, date) DO UPDATE SET status = 'PLANNED', is_present = false`,
+        [marioId]
+      );
+      await db.query(
+        `INSERT INTO teacher_shifts (user_id, shift_date, start_time, end_time)
+         VALUES ($1, '2026-11-19', '14:00', '17:00')`,
+        [teacherUser.id]
+      );
+
+      const res = await request(app)
+        .get('/api/attendances/unconfirmed?year=2026&month=11')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(res.status).toBe(200);
+      const nov19 = res.body.data.dates.find(d => d.date === '2026-11-19');
+      expect(nov19).toBeDefined();
+      expect(nov19.unconfirmed_count).toBeGreaterThanOrEqual(1);
+      expect(nov19.teachers.some(t => t.user_id === teacherUser.id)).toBe(true);
+    });
   });
 });
 

@@ -526,5 +526,69 @@ describe('Payments & Student Monthly Tariffs API Tests', () => {
       const novPeriod = stu.arrears.periods.find(p => p.year === 2026 && p.month === 11);
       expect(novPeriod.meals_residual).toBe(5.5);
     });
+
+    it('POST /api/payments/settle delegates atomically to collectPayment and GET /api/payments/monthly includes package payment metadata and unconfirmed_days', async () => {
+      // 1. Verify settle created real afterschool_payments + allocations for studentId in 2026-10
+      const octMovements = await db.query(
+        `SELECT p.id, p.payment_date, p.payment_method, a.allocation_type, a.ref_year, a.ref_month
+         FROM afterschool_payments p
+         JOIN afterschool_payment_allocations a ON a.payment_id = p.id
+         WHERE p.student_id = $1 AND a.ref_year = 2026 AND a.ref_month = 10`,
+        [studentId]
+      );
+      expect(octMovements.rows.some(r => r.allocation_type === 'EXTRA' && r.payment_method === 'CONTANTI')).toBe(true);
+      expect(octMovements.rows.some(r => r.allocation_type === 'MEALS' && r.payment_method === 'CONTANTI')).toBe(true);
+
+      // 2. Invalid payment_method on /settle -> 400
+      const badSettle = await request(app)
+        .post('/api/payments/settle')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: studentId,
+          year: 2026,
+          month: 10,
+          settle_extra: true,
+          payment_method: 'BITCOIN'
+        });
+      expect(badSettle.status).toBe(400);
+
+      // 3. Collect decTariffId with BONIFICO and receipt_reference, then verify monthly billing package fields
+      const payPkgRes = await request(app)
+        .post('/api/payments/collect')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({
+          student_id: ledgerStudentId,
+          payment_date: '2026-12-10',
+          payment_method: 'BONIFICO',
+          receipt_reference: 'BON-DEC-99',
+          tariff_ids: [decTariffId]
+        });
+      expect(payPkgRes.status).toBe(201);
+
+      // 4. Insert a past PLANNED attendance in 2026-11 and verify unconfirmed_days in 2026-12 billing
+      await db.query(
+        `INSERT INTO attendances (student_id, date, is_present, status, canteen_used)
+         VALUES ($1, '2026-11-18', false, 'PLANNED', false)
+         ON CONFLICT (student_id, date) DO NOTHING`,
+        [ledgerStudentId]
+      );
+
+      const decBilling = await request(app)
+        .get('/api/payments/monthly?year=2026&month=12')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(decBilling.status).toBe(200);
+      expect(Array.isArray(decBilling.body.data.unconfirmed_days)).toBe(true);
+      const nov18 = decBilling.body.data.unconfirmed_days.find(d => d.date === '2026-11-18');
+      expect(nov18).toBeDefined();
+      expect(nov18.count).toBeGreaterThanOrEqual(1);
+
+      const stuDec = decBilling.body.data.students.find(s => s.student_id === ledgerStudentId);
+      const paidPkg = stuDec.assigned_packages.find(p => p.id === decTariffId);
+      expect(paidPkg).toBeDefined();
+      expect(paidPkg.is_paid).toBe(true);
+      expect(paidPkg.paid_at).toBe('2026-12-10');
+      expect(paidPkg.payment_method).toBe('BONIFICO');
+      expect(paidPkg.receipt_reference).toBe('BON-DEC-99');
+    });
   });
 });

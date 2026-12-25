@@ -371,6 +371,24 @@ describe('Users, Projects & RBAC Integration Tests', () => {
       expect(finishedCourse.agreed_compensation).toBe(250);
       expect(finishedCourse.paid_compensation).toBe(200);
     });
+
+    it('GET /api/projects/:id strips enrollment_fee and teacher financial fields for TEACHER-only users', async () => {
+      const adminRes = await request(app)
+        .get(`/api/projects/${createdProjectId}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(adminRes.status).toBe(200);
+      expect(adminRes.body.data.enrollment_fee).toBeDefined();
+
+      const teacherRes = await request(app)
+        .get(`/api/projects/${createdProjectId}`)
+        .set('Authorization', `Bearer ${teacherToken}`);
+      expect(teacherRes.status).toBe(200);
+      expect(teacherRes.body.data.enrollment_fee).toBeUndefined();
+      if (teacherRes.body.data.teachers.length > 0) {
+        expect(teacherRes.body.data.teachers[0].hourly_rate).toBeUndefined();
+        expect(teacherRes.body.data.teachers[0].assigned_hours).toBeUndefined();
+      }
+    });
   });
 
   afterAll(async () => {

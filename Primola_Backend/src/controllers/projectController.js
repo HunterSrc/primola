@@ -45,9 +45,10 @@ class ProjectController {
 
       let teachers = await projectRepository.getTeachersByProject(id);
       teachers = sanitizeTeacherSensitiveData(req, teachers);
+      const sanitizedProject = sanitizeTeacherSensitiveData(req, project);
 
       return sendSuccess(res, 200, {
-        ...project,
+        ...sanitizedProject,
         teachers
       });
     } catch (error) {

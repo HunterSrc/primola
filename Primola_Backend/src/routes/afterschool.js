@@ -32,6 +32,7 @@ router.delete('/shifts/:id', requireAdminOrOffice, (req, res) => afterschoolCont
 router.get('/closures', requireRole(['ADMIN', 'OFFICE', 'TEACHER', 'STAFF']), (req, res) => afterschoolController.listClosures(req, res));
 // POST e DELETE riservate ad ADMIN e OFFICE
 router.post('/closures', requireAdminOrOffice, (req, res) => afterschoolController.createClosure(req, res));
+router.post('/closures/preload-school-holidays', requireAdminOrOffice, (req, res) => afterschoolController.preloadSchoolHolidays(req, res));
 router.delete('/closures/:id', requireAdminOrOffice, (req, res) => afterschoolController.deleteClosure(req, res));
 
 // Copia settimanale dalla settimana precedente e settimana tipo - SOLO ADMIN e OFFICE

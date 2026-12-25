@@ -98,6 +98,7 @@ const sanitizeTeacherSensitiveData = (req, obj) => {
   delete sanitized.hourly_rate;
   delete sanitized.assigned_hours;
   delete sanitized.total_cost;
+  delete sanitized.enrollment_fee;
   return sanitized;
 };
 

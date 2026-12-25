@@ -245,4 +245,37 @@ describe('attendanceController unit tests', () => {
       expect(nextFn).toHaveBeenCalledWith(err);
     });
   });
+
+  describe('getUnconfirmed', () => {
+    it('should return 400 if year or month is invalid', async () => {
+      mockReq.query = { year: '2026', month: '13' };
+      await attendanceController.getUnconfirmed(mockReq, mockRes, nextFn);
+      expect(mockRes.status).toHaveBeenCalledWith(400);
+    });
+
+    it('should return 200 with unconfirmed dates for valid year and month', async () => {
+      mockReq.query = { year: '2026', month: '11' };
+      const fakeDates = [{ date: '2026-11-19', unconfirmed_count: 2, teachers: [] }];
+      attendanceRepository.getUnconfirmedDates.mockResolvedValue(fakeDates);
+
+      await attendanceController.getUnconfirmed(mockReq, mockRes, nextFn);
+
+      expect(attendanceRepository.getUnconfirmedDates).toHaveBeenCalledWith({ year: 2026, month: 11 });
+      expect(mockRes.status).toHaveBeenCalledWith(200);
+      expect(mockRes.json).toHaveBeenCalledWith({
+        success: true,
+        data: { year: 2026, month: 11, dates: fakeDates },
+        error: null
+      });
+    });
+
+    it('should call next(err) if getUnconfirmedDates rejects', async () => {
+      mockReq.query = { year: '2026', month: '11' };
+      const err = new Error('DB error');
+      attendanceRepository.getUnconfirmedDates.mockRejectedValue(err);
+
+      await attendanceController.getUnconfirmed(mockReq, mockRes, nextFn);
+      expect(nextFn).toHaveBeenCalledWith(err);
+    });
+  });
 });

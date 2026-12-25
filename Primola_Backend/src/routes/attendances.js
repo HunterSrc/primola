@@ -23,6 +23,7 @@ const { verifyToken, requireRole } = require('../middlewares/authMiddleware');
  *         description: Array di studenti attesi
  */
 router.get('/expected', verifyToken, requireRole(['ADMIN', 'OFFICE', 'TEACHER', 'STAFF']), attendanceController.getExpected);
+router.get('/unconfirmed', verifyToken, requireRole(['ADMIN', 'OFFICE']), attendanceController.getUnconfirmed);
 
 /**
  * @swagger

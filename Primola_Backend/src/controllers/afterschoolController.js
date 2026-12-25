@@ -182,6 +182,7 @@ class AfterschoolController {
 
 
       // 2. Per ciascun giorno recupera studenti previsti, chiusure e festività nazionali
+      const monthStatsCache = new Map();
       for (const day of days) {
         day.closure = closuresByDate[day.date] || null;
         day.holiday = getItalianHoliday(day.date);
@@ -219,14 +220,47 @@ class AfterschoolController {
         day.meals_count = mappedStudents.filter(st => st.canteen_used).length;
         day.missing_teacher_warning = mappedStudents.length > 0 && day.shifts.length === 0;
 
-        if (isTeacherOnly) {
-          const hasShift = day.shifts.some(sh => String(sh.user_id) === String(req.user?.id));
-          day.has_shift = hasShift;
-          day.students = hasShift ? mappedStudents : [];
-        } else {
-          day.has_shift = true;
-          day.students = mappedStudents;
+        const hasShift = isTeacherOnly
+          ? day.shifts.some(sh => String(sh.user_id) === String(req.user?.id))
+          : true;
+        day.has_shift = hasShift;
+
+        if (hasShift && mappedStudents.length > 0) {
+          const [dYear, dMonth] = day.date.split('-').map(Number);
+          const cacheKey = `${dYear}-${dMonth}`;
+          if (!monthStatsCache.has(cacheKey)) {
+            monthStatsCache.set(cacheKey, new Map());
+          }
+          const monthCache = monthStatsCache.get(cacheKey);
+          const missingIds = mappedStudents
+            .map(st => st.student_id)
+            .filter(sid => !monthCache.has(sid));
+          if (missingIds.length > 0) {
+            const fetchedStats = await afterschoolRepository.getStudentMonthlyPackageStats(missingIds, dYear, dMonth);
+            for (const [sid, val] of fetchedStats.entries()) {
+              monthCache.set(sid, val);
+            }
+          }
+
+          mappedStudents = mappedStudents.map(st => {
+            const stats = monthCache.get(st.student_id) || {
+              days_present_month: 0,
+              covered_days_month: 0,
+              package_alert_state: 'OK'
+            };
+            const alertState = isTeacherOnly && stats.package_alert_state === 'NO_PACKAGE'
+              ? 'OK'
+              : stats.package_alert_state;
+            return {
+              ...st,
+              days_present_month: stats.days_present_month,
+              covered_days_month: stats.covered_days_month,
+              package_alert_state: alertState
+            };
+          });
         }
+
+        day.students = hasShift ? mappedStudents : [];
       }
 
       return sendSuccess(res, 200, {
@@ -379,6 +413,32 @@ class AfterschoolController {
   }
 
   /**
+   * POST /api/afterschool/closures/preload-school-holidays
+   * ADMIN e OFFICE
+   */
+  async preloadSchoolHolidays(req, res) {
+    try {
+      const { school_year_start } = req.body || {};
+      let startYear;
+      if (school_year_start !== undefined && school_year_start !== null && school_year_start !== '') {
+        startYear = parseInt(school_year_start, 10);
+        if (Number.isNaN(startYear) || startYear < 2000 || startYear > 2100) {
+          return sendError(res, 400, "Parametro 'school_year_start' non valido.");
+        }
+      } else {
+        const now = new Date();
+        startYear = (now.getUTCMonth() + 1) >= 10 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
+      }
+
+      const result = await afterschoolRepository.preloadSchoolHolidays(startYear);
+      return sendSuccess(res, 200, result);
+    } catch (error) {
+      console.error('Errore in preloadSchoolHolidays doposcuola:', error);
+      return sendError(res, 500, 'Errore durante il precaricamento delle vacanze scolastiche.');
+    }
+  }
+
+  /**
    * GET /api/afterschool/expenses?year=YYYY&month=MM&category=MENSA|ALTRO
    * (oppure ?from=YYYY-MM-DD&to=YYYY-MM-DD)
    * Lista le note spese del doposcuola con riepilogo totali per Mensa e Altro
@@ -436,7 +496,7 @@ class AfterschoolController {
    */
   async createExpense(req, res) {
     try {
-      const { expense_date, category, amount, description } = req.body;
+      const { expense_date, category, amount, description, receipt_reference } = req.body;
 
       if (!expense_date || !/^\d{4}-\d{2}-\d{2}$/.test(expense_date)) {
         return sendError(res, 400, "Campo 'expense_date' obbligatorio nel formato YYYY-MM-DD.");
@@ -452,12 +512,20 @@ class AfterschoolController {
         return sendError(res, 400, "Campo 'amount' (valore in euro) obbligatorio e maggiore di 0.");
       }
 
+      const normalizedReceipt = receipt_reference !== undefined && receipt_reference !== null
+        ? String(receipt_reference).trim()
+        : null;
+      if (normalizedReceipt && normalizedReceipt.length > 120) {
+        return sendError(res, 400, 'receipt_reference non può superare 120 caratteri.');
+      }
+
       const createdBy = req.user?.id || null;
       const created = await afterschoolRepository.createExpense({
         expense_date,
         category: normCategory,
         amount: Number(numAmount.toFixed(2)),
         description: description ? String(description).trim() : '',
+        receipt_reference: normalizedReceipt || null,
         created_by: createdBy
       });
 
@@ -475,7 +543,7 @@ class AfterschoolController {
   async updateExpense(req, res) {
     try {
       const { id } = req.params;
-      const { expense_date, category, amount, description } = req.body;
+      const { expense_date, category, amount, description, receipt_reference } = req.body;
 
       if (expense_date !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(expense_date)) {
         return sendError(res, 400, "Formato 'expense_date' non valido (richiesto YYYY-MM-DD).");
@@ -498,11 +566,20 @@ class AfterschoolController {
         parsedAmount = Number(numAmount.toFixed(2));
       }
 
+      let normalizedReceipt = undefined;
+      if (receipt_reference !== undefined) {
+        normalizedReceipt = receipt_reference === null ? null : (String(receipt_reference).trim() || null);
+        if (normalizedReceipt && normalizedReceipt.length > 120) {
+          return sendError(res, 400, 'receipt_reference non può superare 120 caratteri.');
+        }
+      }
+
       const updated = await afterschoolRepository.updateExpense(id, {
         expense_date,
         category: normCategory,
         amount: parsedAmount,
-        description: description !== undefined ? String(description).trim() : undefined
+        description: description !== undefined ? String(description).trim() : undefined,
+        receipt_reference: normalizedReceipt
       });
 
       if (!updated) {
