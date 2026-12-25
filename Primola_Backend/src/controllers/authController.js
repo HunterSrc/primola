@@ -1,6 +1,8 @@
 const jwt = require('jsonwebtoken');
 const bcrypt = require('bcryptjs');
 const userRepository = require('../repositories/userRepository');
+const auditRepository = require('../repositories/auditRepository');
+const boardRepository = require('../repositories/boardRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 
 const ACCESS_TOKEN_EXPIRY = '60m';
@@ -51,11 +53,22 @@ const login = async (req, res) => {
     if (user.status === 'PENDING') {
       return sendError(res, 403, 'Il tuo account è in attesa di approvazione da parte di un amministratore.');
     }
-    if (user.status === 'REJECTED') {
+    if (user.status === 'REJECTED' || user.status === 'DISABLED') {
       return sendError(res, 403, 'Il tuo account è stato disabilitato o respinto dall\'amministratore.');
     }
 
     const { accessToken, refreshToken, groups } = generateTokens(user);
+    const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email;
+
+    await auditRepository.logAction({
+      actorUserId: user.id,
+      actorName: fullName,
+      actorRole: groups[0],
+      entityType: 'AUTH',
+      entityId: user.id,
+      action: 'LOGIN',
+      summary: `Accesso effettuato da ${user.email}`
+    });
 
     return sendSuccess(res, 200, {
       user: {
@@ -67,6 +80,7 @@ const login = async (req, res) => {
         nome: user.nome,
         cognome: user.cognome,
         status: user.status || 'APPROVED',
+        must_change_password: Boolean(user.must_change_password),
         groups: groups,
         role: groups[0]
       },
@@ -123,6 +137,16 @@ const register = async (req, res) => {
       status: 'PENDING'
     });
 
+    await auditRepository.logAction({
+      actorUserId: newUser.id,
+      actorName: `${fn} ${ln}`.trim(),
+      actorRole: 'TEACHER',
+      entityType: 'USER',
+      entityId: newUser.id,
+      action: 'REGISTER',
+      summary: `Nuova registrazione utente ${newUser.email} (PENDING)`
+    });
+
     return sendSuccess(res, 201, {
       message: 'Registrazione completata con successo. Il tuo account è in attesa di approvazione da parte di un amministratore.',
       userId: newUser.id,
@@ -161,7 +185,7 @@ const refresh = async (req, res) => {
     if (user.status === 'PENDING') {
       return sendError(res, 403, 'Il tuo account è in attesa di approvazione da parte di un amministratore.');
     }
-    if (user.status === 'REJECTED') {
+    if (user.status === 'REJECTED' || user.status === 'DISABLED') {
       return sendError(res, 403, 'Il tuo account è stato disabilitato o respinto dall\'amministratore.');
     }
 
@@ -179,6 +203,7 @@ const refresh = async (req, res) => {
         nome: user.nome,
         cognome: user.cognome,
         status: user.status || 'APPROVED',
+        must_change_password: Boolean(user.must_change_password),
         groups: tokens.groups,
         role: tokens.groups[0]
       }
@@ -205,6 +230,8 @@ const getMe = async (req, res) => {
       nome: user.nome,
       cognome: user.cognome,
       status: user.status || 'APPROVED',
+      must_change_password: Boolean(user.must_change_password),
+      password_reset_requested_at: user.password_reset_requested_at || null,
       groups: user.groups,
       role: user.groups[0]
     });
@@ -214,9 +241,92 @@ const getMe = async (req, res) => {
   }
 };
 
+const forgotPassword = async (req, res) => {
+  const genericMessage = 'Se l\'indirizzo email è registrato, la richiesta di reset password è stata inviata alla segreteria.';
+  try {
+    const email = req.body && req.body.email ? String(req.body.email).trim() : '';
+    if (email) {
+      const user = await userRepository.findByEmail(email);
+      if (user) {
+        await userRepository.requestPasswordReset(user.id);
+        const fullName = `${user.first_name || ''} ${user.last_name || ''}`.trim() || user.email;
+        const primaryRole = (user.groups && user.groups[0]) || user.role || 'TEACHER';
+
+        await auditRepository.logAction({
+          actorUserId: user.id,
+          actorName: fullName,
+          actorRole: primaryRole,
+          entityType: 'USER',
+          entityId: user.id,
+          action: 'PASSWORD_RESET_REQUESTED',
+          summary: `Richiesta reset password per ${user.email}`
+        });
+
+        await boardRepository.createMessage({
+          authorId: user.id,
+          targetScope: 'OFFICE_ONLY',
+          title: 'Richiesta reset password',
+          body: `L'utente ${fullName} (${user.email}) ha richiesto il reset della password.`,
+          workflowStatus: 'DA_GESTIRE',
+          markAuthorRead: false
+        });
+      }
+    }
+
+    return sendSuccess(res, 200, { message: genericMessage });
+  } catch (error) {
+    console.error('Errore in forgotPassword:', error);
+    return sendError(res, 500, 'Errore interno durante la richiesta di reset password.');
+  }
+};
+
+const changePassword = async (req, res) => {
+  try {
+    const body = req.body || {};
+    const currentPassword = body.current_password !== undefined ? body.current_password : body.currentPassword;
+    const newPassword = body.new_password !== undefined ? body.new_password : body.newPassword;
+
+    if (!newPassword || String(newPassword).length < 6) {
+      return sendError(res, 400, 'La nuova password deve contenere almeno 6 caratteri.');
+    }
+
+    const user = await userRepository.findAuthById(req.user.id);
+    if (!user) {
+      return sendError(res, 404, 'Utente non trovato.');
+    }
+
+    if (!user.must_change_password) {
+      if (!currentPassword) {
+        return sendError(res, 400, 'La password attuale è obbligatoria.');
+      }
+      const isValid = await bcrypt.compare(String(currentPassword), user.password_hash);
+      if (!isValid) {
+        return sendError(res, 401, 'La password attuale non è corretta.');
+      }
+    }
+
+    await userRepository.changePassword(req.user.id, String(newPassword));
+
+    await auditRepository.logAction({
+      req,
+      entityType: 'USER',
+      entityId: req.user.id,
+      action: 'PASSWORD_CHANGED',
+      summary: `Password aggiornata per ${user.email}`
+    });
+
+    return sendSuccess(res, 200, { message: 'Password aggiornata con successo.' });
+  } catch (error) {
+    console.error('Errore in changePassword:', error);
+    return sendError(res, 500, 'Errore interno durante il cambio password.');
+  }
+};
+
 module.exports = {
   login,
   register,
   refresh,
-  getMe
+  getMe,
+  forgotPassword,
+  changePassword
 };

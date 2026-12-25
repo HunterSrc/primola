@@ -12,6 +12,8 @@ const paymentsRoutes = require('./payments');
 const settingsRoutes = require('./settings');
 const courseStudentsRoutes = require('./courseStudents');
 const courseEnrollmentsRoutes = require('./courseEnrollments');
+const auditRoutes = require('./audit');
+const boardRoutes = require('./board');
 
 // Endpoint di test
 router.get('/health', (req, res) => res.json({ status: 'ok' }));
@@ -29,5 +31,7 @@ router.use('/payments', paymentsRoutes);
 router.use('/settings', settingsRoutes);
 router.use('/course-students', courseStudentsRoutes);
 router.use('/course-enrollments', courseEnrollmentsRoutes);
+router.use('/audit-logs', auditRoutes);
+router.use('/board', boardRoutes);
 
 module.exports = router;

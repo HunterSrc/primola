@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const studentRepository = require('../repositories/studentRepository');
+const auditRepository = require('../repositories/auditRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 const { isValidTutor } = require('../utils/tutorValidation');
 const { getConsentsDir, verifyPdfMagicBytes } = require('../middlewares/uploadConsent');
@@ -67,6 +68,13 @@ exports.createStudent = async (req, res, next) => {
 
   try {
     const result = await studentRepository.createStudentWithTutors(student, tutors);
+    await auditRepository.logAction({
+      req,
+      entityType: 'STUDENT',
+      entityId: result.student_id || result.id,
+      action: 'CREATE',
+      summary: `Creato studente ${student.first_name} ${student.last_name}`
+    });
     return sendSuccess(res, 201, result);
   } catch (error) {
     next(error);
@@ -108,6 +116,13 @@ exports.updateStudent = async (req, res, next) => {
     if (!result) {
       return sendError(res, 404, 'Studente non trovato.');
     }
+    await auditRepository.logAction({
+      req,
+      entityType: 'STUDENT',
+      entityId: id,
+      action: 'UPDATE',
+      summary: `Aggiornato studente ${student.first_name} ${student.last_name}`
+    });
     return sendSuccess(res, 200, result);
   } catch (error) {
     next(error);
@@ -146,6 +161,14 @@ exports.createDelegate = async (req, res, next) => {
     }
 
     const created = await studentRepository.createDelegate(id, body);
+    await auditRepository.logAction({
+      req,
+      entityType: 'DELEGATE',
+      entityId: created.id,
+      action: 'CREATE',
+      summary: `Aggiunto delegato ${nome} ${cognome} per studente ${id}`,
+      details: { student_id: id }
+    });
     return sendSuccess(res, 201, created);
   } catch (error) {
     next(error);
@@ -174,6 +197,14 @@ exports.updateDelegate = async (req, res, next) => {
     if (!updated) {
       return sendError(res, 404, 'Delegato non trovato.');
     }
+    await auditRepository.logAction({
+      req,
+      entityType: 'DELEGATE',
+      entityId: delegateId,
+      action: 'UPDATE',
+      summary: `Aggiornato delegato ${delegateId} per studente ${id}`,
+      details: { student_id: id }
+    });
     return sendSuccess(res, 200, updated);
   } catch (error) {
     next(error);
@@ -187,6 +218,14 @@ exports.deleteDelegate = async (req, res, next) => {
     if (!deleted) {
       return sendError(res, 404, 'Delegato non trovato.');
     }
+    await auditRepository.logAction({
+      req,
+      entityType: 'DELEGATE',
+      entityId: delegateId,
+      action: 'DELETE',
+      summary: `Eliminato delegato ${delegateId} per studente ${id}`,
+      details: { student_id: id }
+    });
     return sendSuccess(res, 200, { message: 'Delegato eliminato con successo.' });
   } catch (error) {
     next(error);
@@ -251,6 +290,15 @@ exports.upsertConsent = async (req, res, next) => {
       safeRemoveConsentFile(old_file_path);
     }
 
+    await auditRepository.logAction({
+      req,
+      entityType: 'CONSENT',
+      entityId: consent.id,
+      action: 'UPSERT',
+      summary: `Aggiornato consenso ${type} per studente ${id}`,
+      details: { student_id: id, consent_type: type, is_signed: consent.is_signed }
+    });
+
     return sendSuccess(res, 200, consent);
   } catch (error) {
     cleanupUploadedFile(req.file);
@@ -303,6 +351,14 @@ exports.deleteConsentFile = async (req, res, next) => {
     }
 
     safeRemoveConsentFile(result.old_file_path);
+    await auditRepository.logAction({
+      req,
+      entityType: 'CONSENT',
+      entityId: result.consent.id,
+      action: 'DELETE_FILE',
+      summary: `Rimosso file consenso ${type} per studente ${id}`,
+      details: { student_id: id, consent_type: type }
+    });
     return sendSuccess(res, 200, result.consent);
   } catch (error) {
     next(error);

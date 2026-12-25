@@ -117,4 +117,8 @@ router.post('/refresh', authController.refresh);
  */
 router.get('/me', verifyToken, authController.getMe);
 
+router.post('/forgot-password', authController.forgotPassword);
+
+router.post('/change-password', verifyToken, authController.changePassword);
+
 module.exports = router;

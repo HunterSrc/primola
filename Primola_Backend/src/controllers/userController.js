@@ -1,7 +1,9 @@
+const crypto = require('crypto');
 const userRepository = require('../repositories/userRepository');
 const projectRepository = require('../repositories/projectRepository');
 const afterschoolRepository = require('../repositories/afterschoolRepository');
 const groupRepository = require('../repositories/groupRepository');
+const auditRepository = require('../repositories/auditRepository');
 const { sendSuccess, sendError } = require('../utils/responseFormat');
 const { sanitizeTeacherSensitiveData } = require('../middlewares/authMiddleware');
 
@@ -34,6 +36,8 @@ class UserController {
         last_name: u.last_name,
         phone: u.phone,
         status: u.status || 'APPROVED',
+        must_change_password: Boolean(u.must_change_password),
+        password_reset_requested_at: u.password_reset_requested_at || null,
         groups: u.groups,
         created_at: u.created_at,
         updated_at: u.updated_at
@@ -84,6 +88,8 @@ class UserController {
         last_name: user.last_name,
         phone: user.phone,
         status: user.status || 'APPROVED',
+        must_change_password: Boolean(user.must_change_password),
+        password_reset_requested_at: user.password_reset_requested_at || null,
         groups: user.groups,
         created_at: user.created_at,
         updated_at: user.updated_at,
@@ -145,6 +151,15 @@ class UserController {
         groups: targetGroups
       });
 
+      await auditRepository.logAction({
+        req,
+        entityType: 'USER',
+        entityId: newUser.id,
+        action: 'CREATE',
+        summary: `Creato utente ${newUser.email}`,
+        details: { groups: targetGroups }
+      });
+
       return sendSuccess(res, 201, newUser);
     } catch (error) {
       console.error('Errore in createUser:', error);
@@ -192,6 +207,17 @@ class UserController {
         return sendError(res, 404, 'Utente non trovato.');
       }
 
+      await auditRepository.logAction({
+        req,
+        entityType: 'USER',
+        entityId: updatedUser.id,
+        action: 'UPDATE',
+        summary: `Aggiornato utente ${updatedUser.email}`,
+        details: {
+          updated_fields: Object.keys(req.body || {}).filter(k => k !== 'password')
+        }
+      });
+
       return sendSuccess(res, 200, {
         id: updatedUser.id,
         email: updatedUser.email,
@@ -222,15 +248,40 @@ class UserController {
       const { id } = req.params;
       const { status } = req.body;
 
-      const validStatuses = ['PENDING', 'APPROVED', 'REJECTED'];
+      const validStatuses = ['PENDING', 'APPROVED', 'REJECTED', 'DISABLED'];
       if (!status || !validStatuses.includes(status)) {
-        return sendError(res, 400, 'Stato non valido. Valori ammessi: PENDING, APPROVED, REJECTED.');
+        return sendError(res, 400, 'Stato non valido. Valori ammessi: PENDING, APPROVED, REJECTED, DISABLED.');
+      }
+
+      if (status === 'DISABLED') {
+        if (req.user.id === id) {
+          return sendError(res, 400, 'Non è possibile disabilitare il proprio account amministratore.');
+        }
+        const targetUser = await userRepository.findById(id);
+        if (!targetUser) {
+          return sendError(res, 404, 'Utente non trovato.');
+        }
+        if (targetUser.status === 'APPROVED' && (targetUser.groups || []).includes('ADMIN')) {
+          const activeAdmins = await userRepository.countActiveAdmins();
+          if (activeAdmins <= 1) {
+            return sendError(res, 400, 'Impossibile disabilitare l\'ultimo amministratore attivo.');
+          }
+        }
       }
 
       const updatedUser = await userRepository.updateStatus(id, status);
       if (!updatedUser) {
         return sendError(res, 404, 'Utente non trovato.');
       }
+
+      await auditRepository.logAction({
+        req,
+        entityType: 'USER',
+        entityId: updatedUser.id,
+        action: 'STATUS_CHANGE',
+        summary: `Stato utente ${updatedUser.email} cambiato in ${status}`,
+        details: { status }
+      });
 
       return sendSuccess(res, 200, {
         id: updatedUser.id,
@@ -250,29 +301,113 @@ class UserController {
 
   /**
    * DELETE /api/users/:id
-   * Solo ADMIN
+   * Soft-disable dell'utente (status = 'DISABLED'), solo ADMIN
    */
   async deleteUser(req, res) {
     try {
       const userGroups = req.user.groups || [];
       if (!userGroups.includes('ADMIN')) {
-        return sendError(res, 403, 'Solo gli amministratori possono eliminare utenti.');
+        return sendError(res, 403, 'Solo gli amministratori possono disabilitare utenti.');
       }
 
       const { id } = req.params;
       if (req.user.id === id) {
-        return sendError(res, 400, 'Non è possibile eliminare il proprio account amministratore.');
+        return sendError(res, 400, 'Non è possibile disabilitare il proprio account amministratore.');
       }
 
-      const deleted = await userRepository.delete(id);
-      if (!deleted) {
+      const targetUser = await userRepository.findById(id);
+      if (!targetUser) {
         return sendError(res, 404, 'Utente non trovato.');
       }
 
-      return sendSuccess(res, 200, { message: 'Utente eliminato con successo.' });
+      if (targetUser.status === 'APPROVED' && (targetUser.groups || []).includes('ADMIN')) {
+        const activeAdmins = await userRepository.countActiveAdmins();
+        if (activeAdmins <= 1) {
+          return sendError(res, 400, 'Impossibile disabilitare l\'ultimo amministratore attivo.');
+        }
+      }
+
+      const disabledUser = await userRepository.softDisable(id);
+      if (!disabledUser) {
+        return sendError(res, 404, 'Utente non trovato.');
+      }
+
+      await auditRepository.logAction({
+        req,
+        entityType: 'USER',
+        entityId: id,
+        action: 'DISABLE',
+        summary: `Utente ${disabledUser.email} disabilitato (soft-disable)`
+      });
+
+      return sendSuccess(res, 200, {
+        message: 'Utente disabilitato con successo.',
+        user: {
+          id: disabledUser.id,
+          email: disabledUser.email,
+          status: disabledUser.status
+        }
+      });
     } catch (error) {
       console.error('Errore in deleteUser:', error);
-      return sendError(res, 500, 'Errore durante l\'eliminazione dell\'utente.');
+      return sendError(res, 500, 'Errore durante la disabilitazione dell\'utente.');
+    }
+  }
+
+  /**
+   * POST /api/users/:id/reset-password
+   * Solo ADMIN: imposta password temporanea e must_change_password = true
+   */
+  async resetPassword(req, res) {
+    try {
+      const userGroups = req.user.groups || [];
+      if (!userGroups.includes('ADMIN')) {
+        return sendError(res, 403, 'Solo gli amministratori possono resettare la password di un utente.');
+      }
+
+      const { id } = req.params;
+      const body = req.body || {};
+      const provided = body.temporary_password !== undefined
+        ? body.temporary_password
+        : (body.temporaryPassword !== undefined ? body.temporaryPassword : body.password);
+
+      let tempPassword;
+      if (provided !== undefined && provided !== null && String(provided).trim() !== '') {
+        if (String(provided).length < 6) {
+          return sendError(res, 400, 'La password temporanea deve contenere almeno 6 caratteri.');
+        }
+        tempPassword = String(provided);
+      } else {
+        tempPassword = crypto.randomBytes(8).toString('base64url').slice(0, 10);
+      }
+
+      const updatedUser = await userRepository.resetPassword(id, tempPassword);
+      if (!updatedUser) {
+        return sendError(res, 404, 'Utente non trovato.');
+      }
+
+      await auditRepository.logAction({
+        req,
+        entityType: 'USER',
+        entityId: id,
+        action: 'PASSWORD_RESET',
+        summary: `Reset password amministratore per ${updatedUser.email}`
+      });
+
+      return sendSuccess(res, 200, {
+        message: 'Password temporanea impostata con successo.',
+        temporary_password: tempPassword,
+        user: {
+          id: updatedUser.id,
+          email: updatedUser.email,
+          status: updatedUser.status,
+          must_change_password: Boolean(updatedUser.must_change_password),
+          password_reset_requested_at: updatedUser.password_reset_requested_at || null
+        }
+      });
+    } catch (error) {
+      console.error('Errore in resetPassword:', error);
+      return sendError(res, 500, 'Errore durante il reset della password utente.');
     }
   }
 
