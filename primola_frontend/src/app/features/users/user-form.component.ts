@@ -1,15 +1,17 @@
-import { Component, OnInit, inject, signal } from '@angular/core';
+import { Component, OnInit, inject, signal, computed } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormBuilder, FormGroup, FormsModule, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { User, UserGroup, UserStatus, ProjectTeacher, AfterschoolAssignment } from '../../core/models';
 
+export type ExtendedUserStatus = UserStatus | 'DISABLED';
+
 @Component({
   selector: 'app-user-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, RouterLink],
+  imports: [CommonModule, FormsModule, ReactiveFormsModule, RouterLink],
   template: `
     <div class="p-6 max-w-4xl mx-auto space-y-6">
       <!-- Breadcrumb & Title -->
@@ -155,9 +157,47 @@ import { User, UserGroup, UserStatus, ProjectTeacher, AfterschoolAssignment } fr
               <label class="flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold"
                      [ngClass]="userStatus() === 'REJECTED' ? 'border-rose-500 bg-rose-50/50 text-rose-800' : 'border-slate-200 text-slate-700'">
                 <input type="radio" name="accountStatus" [checked]="userStatus() === 'REJECTED'" (change)="userStatus.set('REJECTED')" class="text-rose-600 focus:ring-rose-500">
-                <span>Rifiutato / Disabilitato</span>
+                <span>Rifiutato</span>
+              </label>
+              <label class="flex items-center gap-2 p-3 rounded-xl border cursor-pointer text-xs font-semibold"
+                     [ngClass]="userStatus() === 'DISABLED' ? 'border-slate-600 bg-slate-100 text-slate-900' : 'border-slate-200 text-slate-700'">
+                <input type="radio" name="accountStatus" [checked]="userStatus() === 'DISABLED'" (change)="userStatus.set('DISABLED')" class="text-slate-700 focus:ring-slate-600">
+                <span>Disattivato (DISABLED)</span>
               </label>
             </div>
+          </div>
+
+          <!-- Azione ADMIN: Reset Password -->
+          <div class="border-t border-slate-100 pt-6">
+            <h2 class="text-sm font-bold uppercase tracking-wider text-slate-400 mb-2">Sicurezza & Reset Password (Admin)</h2>
+            <p class="text-xs text-slate-500 mb-3">
+              Reimposta la password dell'utente. Lascia vuoto per generare una password temporanea automatica.
+            </p>
+            <div class="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+              <input
+                type="text"
+                [(ngModel)]="adminResetPassword"
+                [ngModelOptions]="{ standalone: true }"
+                placeholder="Nuova password (opzionale)"
+                class="flex-1 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#3857F1]"
+              />
+              <button
+                type="button"
+                (click)="adminResetUserPassword()"
+                [disabled]="adminResetSaving()"
+                class="px-4 py-2.5 rounded-xl text-xs font-semibold text-white bg-slate-800 hover:bg-slate-700 disabled:opacity-50 transition-colors cursor-pointer"
+              >
+                {{ adminResetSaving() ? 'Reset in corso...' : 'Reset Password Utente' }}
+              </button>
+            </div>
+            @if (adminResetMessage()) {
+              <div
+                class="mt-3 p-3 rounded-xl text-xs"
+                [ngClass]="adminResetSuccess() ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'"
+              >
+                {{ adminResetMessage() }}
+              </div>
+            }
           </div>
         }
 
@@ -185,6 +225,75 @@ import { User, UserGroup, UserStatus, ProjectTeacher, AfterschoolAssignment } fr
           </button>
         </div>
       </form>
+
+      <!-- SEZIONE SELF-SERVICE: CAMBIA PASSWORD -->
+      @if (isOwnProfile()) {
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-6 space-y-4">
+          @if (authService.mustChangePassword()) {
+            <div class="p-3.5 rounded-xl bg-amber-50 border border-amber-300 text-amber-900 text-xs font-semibold flex items-center gap-2">
+              <span>⚠️ È necessario cambiare la password temporanea al primo accesso.</span>
+            </div>
+          }
+
+          <div>
+            <h2 class="text-lg font-bold text-slate-800">Cambia Password</h2>
+            <p class="text-xs text-slate-500">Aggiorna la tua password personale di accesso</p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Password Attuale</label>
+              <input
+                type="password"
+                [(ngModel)]="currentPassword"
+                name="currentPassword"
+                placeholder="••••••••"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#3857F1]"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Nuova Password</label>
+              <input
+                type="password"
+                [(ngModel)]="newPassword"
+                name="newPassword"
+                placeholder="Minimo 6 caratteri"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#3857F1]"
+              />
+            </div>
+            <div>
+              <label class="block text-xs font-semibold text-slate-600 mb-1">Conferma Nuova Password</label>
+              <input
+                type="password"
+                [(ngModel)]="confirmNewPassword"
+                name="confirmNewPassword"
+                placeholder="Ripeti nuova password"
+                class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-[#3857F1]"
+              />
+            </div>
+          </div>
+
+          @if (changePasswordMessage()) {
+            <div
+              class="p-3 rounded-xl text-xs"
+              [ngClass]="changePasswordSuccess() ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-rose-50 text-rose-700 border border-rose-200'"
+            >
+              {{ changePasswordMessage() }}
+            </div>
+          }
+
+          <div class="flex justify-end">
+            <button
+              type="button"
+              (click)="submitChangePassword()"
+              [disabled]="changePasswordSaving()"
+              class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#3857F1] hover:bg-blue-700 disabled:opacity-50 transition-colors cursor-pointer"
+            >
+              {{ changePasswordSaving() ? 'Aggiornamento...' : 'Aggiorna Password' }}
+            </button>
+          </div>
+        </div>
+      }
 
       <!-- SEZIONE COMMESSA SPECIALE DOPOSCUOLA -->
       <!-- Visibile e modificabile SOLO da ADMIN e OFFICE se l'utente ha ruolo TEACHER. Nascosta a TEACHER. -->
@@ -338,10 +447,30 @@ export class UserFormComponent implements OnInit {
   isEditMode = signal(false);
   userId = signal<string | null>(null);
   userGroups = signal<UserGroup[]>(['TEACHER']);
-  userStatus = signal<UserStatus>('APPROVED');
+  userStatus = signal<ExtendedUserStatus>('APPROVED');
   assignedProjects = signal<any[]>([]);
   saving = signal(false);
   errorMessage = signal<string | null>(null);
+
+  // Admin password reset state
+  adminResetPassword = '';
+  adminResetSaving = signal(false);
+  adminResetMessage = signal<string | null>(null);
+  adminResetSuccess = signal(false);
+
+  // Self-service change password state
+  currentPassword = '';
+  newPassword = '';
+  confirmNewPassword = '';
+  changePasswordSaving = signal(false);
+  changePasswordMessage = signal<string | null>(null);
+  changePasswordSuccess = signal(false);
+
+  isOwnProfile = computed(() => {
+    const uid = this.userId();
+    const curr = this.authService.currentUser?.()?.id;
+    return this.isEditMode() && !!uid && curr != null && String(curr) === String(uid);
+  });
 
   // Commessa Speciale Doposcuola state
   afterschoolAssignment = signal<AfterschoolAssignment | null>(null);
@@ -559,6 +688,71 @@ export class UserFormComponent implements OnInit {
         this.afterschoolSaving.set(false);
         this.afterschoolMessage.set(err?.error?.error || 'Errore nella rimozione del doposcuola.');
         this.afterschoolSuccess.set(false);
+      }
+    });
+  }
+
+  adminResetUserPassword(): void {
+    const uid = this.userId();
+    if (!uid) return;
+
+    this.adminResetSaving.set(true);
+    this.adminResetMessage.set(null);
+
+    const customPw = this.adminResetPassword.trim() || undefined;
+    this.authService.resetUserPassword(uid, customPw).subscribe({
+      next: (res) => {
+        this.adminResetSaving.set(false);
+        this.adminResetSuccess.set(true);
+        const temp = res?.data?.temporaryPassword || res?.data?.tempPassword;
+        this.adminResetMessage.set(
+          temp
+            ? `Password reimpostata. Password temporanea: ${temp}`
+            : (res?.data?.message || 'Password reimpostata con successo.')
+        );
+        this.adminResetPassword = '';
+      },
+      error: (err) => {
+        this.adminResetSaving.set(false);
+        this.adminResetSuccess.set(false);
+        this.adminResetMessage.set(err?.error?.error || 'Errore durante il reset della password.');
+      }
+    });
+  }
+
+  submitChangePassword(): void {
+    if (!this.currentPassword || !this.newPassword) {
+      this.changePasswordSuccess.set(false);
+      this.changePasswordMessage.set('Inserisci la password attuale e la nuova password.');
+      return;
+    }
+    if (this.newPassword.length < 6) {
+      this.changePasswordSuccess.set(false);
+      this.changePasswordMessage.set('La nuova password deve avere almeno 6 caratteri.');
+      return;
+    }
+    if (this.newPassword !== this.confirmNewPassword) {
+      this.changePasswordSuccess.set(false);
+      this.changePasswordMessage.set('Le nuove password non coincidono.');
+      return;
+    }
+
+    this.changePasswordSaving.set(true);
+    this.changePasswordMessage.set(null);
+
+    this.authService.changePassword(this.currentPassword, this.newPassword).subscribe({
+      next: (res) => {
+        this.changePasswordSaving.set(false);
+        this.changePasswordSuccess.set(true);
+        this.changePasswordMessage.set(res?.data?.message || 'Password aggiornata con successo.');
+        this.currentPassword = '';
+        this.newPassword = '';
+        this.confirmNewPassword = '';
+      },
+      error: (err) => {
+        this.changePasswordSaving.set(false);
+        this.changePasswordSuccess.set(false);
+        this.changePasswordMessage.set(err?.error?.error || 'Errore durante il cambio password.');
       }
     });
   }

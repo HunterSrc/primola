@@ -645,4 +645,80 @@ describe('AuthService', () => {
       expect(mockHttp.post).not.toHaveBeenCalled();
     });
   });
+
+  describe('Password Reset, Change Password, and DISABLED Status', () => {
+    it('should treat DISABLED user in localStorage as unauthenticated and isDisabled=true', () => {
+      mockStorage['primola_user'] = JSON.stringify({
+        id: 'usr-disabled',
+        name: 'Disabled User',
+        role: 'TEACHER',
+        status: 'DISABLED',
+        token: 'tok'
+      });
+
+      service = new AuthService(mockRouter as Router, mockHttp as HttpClient);
+      expect(service.isDisabled()).toBe(true);
+      expect(service.isAuthenticated()).toBe(false);
+    });
+
+    it('should logout immediately if login response returns DISABLED user', () => {
+      service = new AuthService(mockRouter as Router, mockHttp as HttpClient);
+      mockHttp.post.mockReturnValue(of({
+        success: true,
+        data: {
+          user: { id: 'u-dis', email: 'dis@primola.it', status: 'DISABLED', role: 'TEACHER' },
+          accessToken: 'acc',
+          refreshToken: 'ref'
+        }
+      }));
+
+      service.loginWithCredentials({ email: 'dis@primola.it', password: 'pw' }).subscribe();
+      expect(service.isAuthenticated()).toBe(false);
+      expect(mockRouter.navigate).toHaveBeenCalledWith(['/login']);
+    });
+
+    it('should call POST /api/auth/forgot-password in forgotPassword', () => {
+      service = new AuthService(mockRouter as Router, mockHttp as HttpClient);
+      mockHttp.post.mockReturnValue(of({ success: true, data: { message: 'Richiesta inviata' } }));
+
+      let res: any;
+      service.forgotPassword('docente@primola.it').subscribe(r => (res = r));
+      expect(mockHttp.post).toHaveBeenCalledWith('/api/auth/forgot-password', { email: 'docente@primola.it' });
+      expect(res.success).toBe(true);
+    });
+
+    it('should call POST /api/users/:id/reset-password in resetUserPassword with and without newPassword', () => {
+      service = new AuthService(mockRouter as Router, mockHttp as HttpClient);
+      mockHttp.post.mockReturnValue(of({ success: true, data: { message: 'Reset ok', temporaryPassword: 'tmp' } }));
+
+      service.resetUserPassword('u2').subscribe();
+      expect(mockHttp.post).toHaveBeenCalledWith('/api/users/u2/reset-password', {});
+
+      service.resetUserPassword('u2', 'CustomPass123!').subscribe();
+      expect(mockHttp.post).toHaveBeenCalledWith('/api/users/u2/reset-password', { newPassword: 'CustomPass123!' });
+    });
+
+    it('should call POST /api/auth/change-password and clear mustChangePassword on success', () => {
+      mockStorage['primola_user'] = JSON.stringify({
+        id: 'usr-1',
+        name: 'User',
+        role: 'TEACHER',
+        status: 'APPROVED',
+        must_change_password: true,
+        token: 'tok'
+      });
+      service = new AuthService(mockRouter as Router, mockHttp as HttpClient);
+      expect(service.mustChangePassword()).toBe(true);
+
+      mockHttp.post.mockReturnValue(of({ success: true, data: { message: 'Password aggiornata' } }));
+      service.changePassword('Old123!', 'New123!').subscribe();
+
+      expect(mockHttp.post).toHaveBeenCalledWith('/api/auth/change-password', {
+        currentPassword: 'Old123!',
+        newPassword: 'New123!'
+      });
+      expect(service.mustChangePassword()).toBe(false);
+      expect(JSON.parse(mockStorage['primola_user']).must_change_password).toBe(false);
+    });
+  });
 });

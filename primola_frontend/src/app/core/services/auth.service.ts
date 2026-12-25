@@ -20,7 +20,9 @@ export class AuthService {
   private readonly apiUrl = '/api/auth';
 
   readonly currentUser = this.userSignal.asReadonly();
-  readonly isAuthenticated = computed(() => !!this.userSignal());
+  readonly isDisabled = computed(() => (this.userSignal()?.status as string) === 'DISABLED');
+  readonly isAuthenticated = computed(() => !!this.userSignal() && !this.isDisabled());
+  readonly mustChangePassword = computed(() => Boolean((this.userSignal() as any)?.must_change_password));
   readonly groups = computed<UserGroup[]>(() => {
     const user = this.userSignal();
     if (!user) return [];
@@ -83,6 +85,49 @@ export class AuthService {
     return this.http.post<ApiResponse<{ message: string; userId: string; email: string; status: string }>>(`${this.apiUrl}/register`, data);
   }
 
+  forgotPassword(email: string): Observable<ApiResponse<{ message: string }>> {
+    return this.http.post<ApiResponse<{ message: string }>>(`${this.apiUrl}/forgot-password`, { email });
+  }
+
+  resetUserPassword(
+    userId: string | number,
+    newPassword?: string
+  ): Observable<ApiResponse<{ message: string; temporaryPassword?: string; tempPassword?: string }>> {
+    const body = newPassword ? { newPassword } : {};
+    return this.http.post<ApiResponse<{ message: string; temporaryPassword?: string; tempPassword?: string }>>(
+      `/api/users/${userId}/reset-password`,
+      body
+    );
+  }
+
+  changePassword(currentPassword: string, newPassword: string): Observable<ApiResponse<{ message: string }>> {
+    return this.http.post<ApiResponse<{ message: string }>>(`${this.apiUrl}/change-password`, {
+      currentPassword,
+      newPassword
+    }).pipe(
+      tap(res => {
+        if (res.success) {
+          this.clearMustChangePassword();
+        }
+      })
+    );
+  }
+
+  private clearMustChangePassword(): void {
+    const current = this.userSignal();
+    if (!current) return;
+    const updated: User & { must_change_password?: boolean } = {
+      ...current,
+      must_change_password: false
+    };
+    this.userSignal.set(updated);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+    } catch (e) {
+      console.error('Failed to update user in localStorage', e);
+    }
+  }
+
   refreshToken(): Observable<ApiResponse<AuthResponseData>> {
     const refreshToken = this.getRefreshToken();
     if (!refreshToken) {
@@ -104,14 +149,18 @@ export class AuthService {
   }
 
   private handleAuthSuccess(data: AuthResponseData): void {
-    const rawUser = data.user;
+    const rawUser = data.user as AuthResponseData['user'] & { must_change_password?: boolean };
+    if ((rawUser.status as string) === 'DISABLED') {
+      this.logout();
+      return;
+    }
     const firstName = rawUser.first_name || rawUser.nome || '';
     const lastName = rawUser.last_name || rawUser.cognome || '';
     const groups: UserGroup[] = (rawUser.groups && rawUser.groups.length > 0)
       ? rawUser.groups
       : [((rawUser.role === 'STAFF' ? 'TEACHER' : rawUser.role) || 'TEACHER') as UserGroup];
 
-    const user: User = {
+    const user: User & { must_change_password?: boolean } = {
       id: rawUser.id,
       name: `${firstName} ${lastName}`.trim() || rawUser.email,
       email: rawUser.email,
@@ -121,7 +170,8 @@ export class AuthService {
       status: rawUser.status || 'APPROVED',
       groups: groups,
       role: rawUser.role || groups[0],
-      token: data.accessToken
+      token: data.accessToken,
+      must_change_password: Boolean(rawUser.must_change_password)
     };
 
     this.userSignal.set(user);

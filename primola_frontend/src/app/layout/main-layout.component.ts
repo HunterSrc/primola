@@ -1,8 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, inject, signal, OnInit } from '@angular/core';
 import { Router, NavigationEnd, RouterOutlet, RouterLink, RouterLinkActive } from '@angular/router';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/services/auth.service';
+import { BoardService } from '../core/services/board.service';
 
 export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
 
@@ -109,12 +110,33 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
             </div>
             <div class="flex items-center justify-between px-1">
               <span class="text-[11px] font-semibold text-slate-400">Doposcuola & Presenze</span>
-              <span class="text-[9px] bg-[#3857F1]/20 text-blue-400 font-bold px-1.5 py-0.5 rounded border border-[#3857F1]/30">v3.3.0</span>
+              <span class="text-[9px] bg-[#3857F1]/20 text-blue-400 font-bold px-1.5 py-0.5 rounded border border-[#3857F1]/30">v3.4.0</span>
             </div>
           </div>
 
           <!-- Nav Items: Accordion Sections as Elevated Boxes -->
           <nav class="px-3.5 py-4 space-y-3">
+            <!-- Bacheca Comunicazioni (Sempre visibile) -->
+            <a
+              routerLink="/board"
+              (click)="closeMobileMenu()"
+              routerLinkActive="bg-[#3857F1] text-white shadow-lg shadow-blue-600/30 font-semibold"
+              class="flex items-center justify-between px-3.5 py-2.5 rounded-2xl border border-slate-800/80 bg-slate-900/80 text-slate-200 hover:bg-slate-800/80 hover:text-white transition-all shadow-md"
+            >
+              <div class="flex items-center space-x-2.5 min-w-0">
+                <div class="p-1.5 rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20 shrink-0">
+                  <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M7 8h10M7 12h4m1 8l-4-4H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-3l-4 4z" />
+                  </svg>
+                </div>
+                <span class="text-xs font-bold tracking-wide truncate">Bacheca Comunicazioni</span>
+              </div>
+              @if (boardService.unreadCount() > 0) {
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-rose-500 text-white shrink-0">
+                  {{ boardService.unreadCount() }}
+                </span>
+              }
+            </a>
             
             <!-- Box 1: Doposcuola -->
             <div
@@ -487,6 +509,23 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
                           <span class="text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded-full border border-amber-500/30">ADMIN</span>
                         </div>
                       </a>
+
+                      <a
+                        routerLink="/admin/audit-logs"
+                        (click)="closeMobileMenu()"
+                        routerLinkActive="bg-[#3857F1] text-white shadow-lg shadow-blue-600/30 font-semibold"
+                        class="flex items-center space-x-3 px-3 py-2 rounded-xl text-slate-300 hover:bg-slate-800/80 hover:text-white transition-all group/item"
+                      >
+                        <div class="p-1.5 rounded-lg bg-slate-800/60 group-hover/item:bg-slate-700/60 transition-colors">
+                          <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-amber-400 group-hover/item:scale-110 transition-transform" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                          </svg>
+                        </div>
+                        <div class="flex items-center justify-between flex-1">
+                          <span class="text-sm">Registro Modifiche</span>
+                          <span class="text-[10px] bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded-full border border-amber-500/30">ADMIN</span>
+                        </div>
+                      </a>
                     }
                   </div>
                 </div>
@@ -543,18 +582,58 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
             </button>
           </div>
         }
+        @if (boardService.unreadCount() > 0 && !boardBannerDismissed()) {
+          <div class="mx-4 mt-3 mb-1 px-4 py-2.5 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 flex flex-wrap items-center justify-between gap-2 shadow-xs">
+            <div class="flex items-center gap-2 text-xs font-semibold">
+              <span class="w-2 h-2 rounded-full bg-[#3857F1] animate-pulse"></span>
+              <span>
+                Hai {{ boardService.unreadCount() === 1 ? '1 nuova comunicazione non letta' : boardService.unreadCount() + ' nuove comunicazioni non lette' }} in bacheca.
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <a
+                routerLink="/board"
+                class="px-3 py-1 rounded-lg bg-[#3857F1] hover:bg-blue-700 text-white text-xs font-semibold transition-colors"
+              >
+                Apri Bacheca
+              </a>
+              <button
+                type="button"
+                (click)="dismissBoardBanner()"
+                class="px-2 py-1 text-xs text-blue-700 hover:text-blue-900 rounded-lg"
+                aria-label="Chiudi avviso bacheca"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        }
         <router-outlet />
       </main>
 
     </div>
   `
 })
-export class MainLayoutComponent {
+export class MainLayoutComponent implements OnInit {
   readonly authService = inject(AuthService);
+  readonly boardService = inject(BoardService);
   readonly router = inject(Router, { optional: true });
   readonly mobileMenuOpen = signal<boolean>(false);
   readonly desktopSidebarCollapsed = signal<boolean>(this.readInitialSidebarState());
   readonly openSection = signal<AccordionSection>('doposcuola');
+  readonly boardBannerDismissed = signal<boolean>(false);
+
+  ngOnInit(): void {
+    this.refreshUnreadSummary();
+  }
+
+  refreshUnreadSummary(): void {
+    this.boardService.getUnreadSummary().subscribe({ error: () => {} });
+  }
+
+  dismissBoardBanner(): void {
+    this.boardBannerDismissed.set(true);
+  }
 
   private readInitialSidebarState(): boolean {
     try {
@@ -587,6 +666,7 @@ export class MainLayoutComponent {
         takeUntilDestroyed()
       ).subscribe(e => {
         this.syncSectionWithUrl(e.urlAfterRedirects || e.url);
+        this.refreshUnreadSummary();
       });
     }
   }

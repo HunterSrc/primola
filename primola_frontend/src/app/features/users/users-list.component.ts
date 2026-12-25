@@ -5,6 +5,12 @@ import { ApiService } from '../../core/services/api.service';
 import { AuthService } from '../../core/services/auth.service';
 import { User, UserStatus } from '../../core/models';
 
+export type ExtendedUserStatus = UserStatus | 'DISABLED';
+export type UserWithResetInfo = User & {
+  password_reset_requested_at?: string | null;
+  must_change_password?: boolean;
+};
+
 @Component({
   selector: 'app-users-list',
   standalone: true,
@@ -53,6 +59,25 @@ import { User, UserStatus } from '../../core/models';
           >
             Visualizza richieste
           </button>
+        </div>
+      }
+
+      <!-- Banner Avviso Richieste Reset Password -->
+      @if (authService.isAdmin() && resetRequestCount() > 0) {
+        <div class="bg-blue-50 border border-blue-200/80 rounded-2xl p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 shadow-sm">
+          <div class="flex items-center space-x-3">
+            <span class="p-2 bg-blue-100 text-blue-700 rounded-xl">
+              <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 7a2 2 0 012 2m4 0a6 6 0 01-7.743 5.743L11 17H9v2H7v2H4a1 1 0 01-1-1v-2.586a1 1 0 01.293-.707l5.964-5.964A6 6 0 1121 9z" />
+              </svg>
+            </span>
+            <div>
+              <h2 class="text-sm font-semibold text-blue-900">
+                {{ resetRequestCount() === 1 ? '1 richiesta di reset password in sospeso' : resetRequestCount() + ' richieste di reset password in sospeso' }}
+              </h2>
+              <p class="text-xs text-blue-700">Usa il pulsante "Reset Password" nella riga dell'utente per generare una nuova password temporanea.</p>
+            </div>
+          </div>
         </div>
       }
 
@@ -124,6 +149,17 @@ import { User, UserStatus } from '../../core/models';
           >
             Rifiutati
           </button>
+          <button
+            type="button"
+            (click)="setStatusFilter('DISABLED')"
+            class="px-3 py-1.5 rounded-xl text-xs font-semibold transition-all whitespace-nowrap"
+            [ngClass]="{
+              'bg-slate-700 text-white': statusFilter() === 'DISABLED',
+              'bg-slate-100 text-slate-600 hover:bg-slate-200': statusFilter() !== 'DISABLED'
+            }"
+          >
+            Disattivati
+          </button>
         </div>
       </div>
 
@@ -158,10 +194,19 @@ import { User, UserStatus } from '../../core/models';
                 @for (user of filteredUsers(); track user.id) {
                   <tr class="hover:bg-slate-50/60 transition-colors" [ngClass]="{ 'bg-amber-50/30': (user.status || 'APPROVED') === 'PENDING' }">
                     <td class="py-3.5 px-4 font-medium text-slate-800">
-                      {{ user.first_name || '' }} {{ user.last_name || '' }}
-                      @if (!user.first_name && !user.last_name) {
-                        <span class="text-slate-400 italic">Senza nome</span>
-                      }
+                      <div class="flex flex-wrap items-center gap-2">
+                        <span>
+                          {{ user.first_name || '' }} {{ user.last_name || '' }}
+                          @if (!user.first_name && !user.last_name) {
+                            <span class="text-slate-400 italic">Senza nome</span>
+                          }
+                        </span>
+                        @if (user.password_reset_requested_at) {
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+                            Reset richiesto
+                          </span>
+                        }
+                      </div>
                     </td>
                     <td class="py-3.5 px-4 text-slate-600 font-mono text-xs">
                       {{ user.email }}
@@ -182,6 +227,12 @@ import { User, UserStatus } from '../../core/models';
                           <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
                             <span class="w-1.5 h-1.5 mr-1.5 rounded-full bg-rose-500"></span>
                             Rifiutato
+                          </span>
+                        }
+                        @case ('DISABLED') {
+                          <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700 border border-slate-300">
+                            <span class="w-1.5 h-1.5 mr-1.5 rounded-full bg-slate-500"></span>
+                            Disattivato
                           </span>
                         }
                         @default {
@@ -254,13 +305,32 @@ import { User, UserStatus } from '../../core/models';
                       </a>
 
                       @if (authService.isAdmin() && user.id !== authService.currentUser()?.id) {
-                        <button
-                          type="button"
-                          (click)="deleteUser(user)"
-                          class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                        >
-                          Elimina
-                        </button>
+                        @if (user.password_reset_requested_at) {
+                          <button
+                            type="button"
+                            (click)="resetPassword(user)"
+                            class="inline-flex items-center px-2.5 py-1.5 text-xs font-semibold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors border border-blue-200"
+                          >
+                            Reset Password
+                          </button>
+                        }
+                        @if ((user.status || 'APPROVED') === 'DISABLED') {
+                          <button
+                            type="button"
+                            (click)="toggleDisable(user, false)"
+                            class="inline-flex items-center px-2.5 py-1.5 text-xs font-semibold text-emerald-700 bg-emerald-50 hover:bg-emerald-100 rounded-lg transition-colors border border-emerald-200"
+                          >
+                            Riattiva
+                          </button>
+                        } @else {
+                          <button
+                            type="button"
+                            (click)="toggleDisable(user, true)"
+                            class="inline-flex items-center px-2.5 py-1.5 text-xs font-medium text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
+                          >
+                            Disattiva
+                          </button>
+                        }
                       }
                     </td>
                   </tr>
@@ -278,13 +348,17 @@ export class UsersListComponent implements OnInit {
   authService = inject(AuthService);
   private router = inject(Router);
 
-  users = signal<User[]>([]);
+  users = signal<UserWithResetInfo[]>([]);
   searchTerm = signal('');
-  statusFilter = signal<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'>('ALL');
+  statusFilter = signal<'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'DISABLED'>('ALL');
   loading = signal(true);
 
   pendingCount = computed(() => {
     return this.users().filter(u => (u.status || 'APPROVED') === 'PENDING').length;
+  });
+
+  resetRequestCount = computed(() => {
+    return this.users().filter(u => Boolean(u.password_reset_requested_at)).length;
   });
 
   ngOnInit(): void {
@@ -319,11 +393,11 @@ export class UsersListComponent implements OnInit {
     this.searchTerm.set(value);
   }
 
-  setStatusFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED'): void {
+  setStatusFilter(filter: 'ALL' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'DISABLED'): void {
     this.statusFilter.set(filter);
   }
 
-  filteredUsers(): User[] {
+  filteredUsers(): UserWithResetInfo[] {
     const term = this.searchTerm().toLowerCase().trim();
     const filter = this.statusFilter();
 
@@ -345,16 +419,16 @@ export class UsersListComponent implements OnInit {
     });
   }
 
-  changeStatus(user: User, newStatus: UserStatus): void {
-    const label = newStatus === 'APPROVED' ? 'approvare' : 'rifiutare';
+  changeStatus(user: UserWithResetInfo, newStatus: ExtendedUserStatus): void {
+    const label = newStatus === 'APPROVED' ? 'approvare' : newStatus === 'DISABLED' ? 'disattivare' : 'rifiutare';
     if (!confirm(`Sei sicuro di voler ${label} l'accesso per ${user.email}?`)) {
       return;
     }
 
-    this.apiService.updateUserStatus(user.id, newStatus).subscribe({
+    this.apiService.updateUserStatus(user.id, newStatus as UserStatus).subscribe({
       next: (updated) => {
         this.users.update(list =>
-          list.map(u => u.id === user.id ? { ...u, status: updated.status || newStatus } : u)
+          list.map(u => u.id === user.id ? { ...u, status: (updated.status || newStatus) as UserStatus } : u)
         );
       },
       error: (err) => {
@@ -363,17 +437,44 @@ export class UsersListComponent implements OnInit {
     });
   }
 
-  deleteUser(user: User): void {
-    if (!confirm(`Sei sicuro di voler eliminare definitivamente l'utente ${user.email}?`)) {
+  toggleDisable(user: UserWithResetInfo, disable: boolean): void {
+    const newStatus: ExtendedUserStatus = disable ? 'DISABLED' : 'APPROVED';
+    const actionLabel = disable ? 'disattivare' : 'riattivare';
+    if (!confirm(`Sei sicuro di voler ${actionLabel} l'utente ${user.email}?`)) {
       return;
     }
 
-    this.apiService.deleteUser(user.id).subscribe({
-      next: () => {
-        this.users.update(list => list.filter(u => u.id !== user.id));
+    this.apiService.updateUserStatus(user.id, newStatus as UserStatus).subscribe({
+      next: (updated) => {
+        this.users.update(list =>
+          list.map(u => u.id === user.id ? { ...u, status: (updated?.status || newStatus) as UserStatus } : u)
+        );
       },
       error: (err) => {
-        alert(err?.error?.error || 'Errore durante l\'eliminazione dell\'utente.');
+        alert(err?.error?.error || `Errore durante la ${disable ? 'disattivazione' : 'riattivazione'} dell'utente.`);
+      }
+    });
+  }
+
+  resetPassword(user: UserWithResetInfo): void {
+    if (!confirm(`Vuoi reimpostare la password per ${user.email}?`)) {
+      return;
+    }
+
+    this.authService.resetUserPassword(user.id).subscribe({
+      next: (res) => {
+        this.users.update(list =>
+          list.map(u => u.id === user.id ? { ...u, password_reset_requested_at: null } : u)
+        );
+        const temp = res?.data?.temporaryPassword || res?.data?.tempPassword;
+        alert(
+          temp
+            ? `Password reimpostata per ${user.email}. Password temporanea: ${temp}`
+            : (res?.data?.message || `Password reimpostata per ${user.email}.`)
+        );
+      },
+      error: (err) => {
+        alert(err?.error?.error || 'Errore durante il reset della password.');
       }
     });
   }

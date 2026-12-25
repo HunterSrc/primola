@@ -2,13 +2,15 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { TestBed } from '@angular/core/testing';
 import { MainLayoutComponent } from './main-layout.component';
 import { AuthService } from '../core/services/auth.service';
+import { BoardService } from '../core/services/board.service';
 import { signal } from '@angular/core';
 import { ActivatedRoute, Router, NavigationEnd } from '@angular/router';
-import { Subject } from 'rxjs';
+import { Subject, of } from 'rxjs';
 
 describe('MainLayoutComponent', () => {
   let component: MainLayoutComponent;
   let mockAuthService: any;
+  let mockBoardService: any;
   let mockRouter: any;
   let routerEvents$: Subject<any>;
   let fixture: any;
@@ -33,10 +35,16 @@ describe('MainLayoutComponent', () => {
       logout: vi.fn()
     };
 
+    mockBoardService = {
+      unreadCount: signal(2),
+      getUnreadSummary: vi.fn().mockReturnValue(of({ unread_count: 2, da_gestire_count: 1 }))
+    };
+
     TestBed.configureTestingModule({
       imports: [MainLayoutComponent],
       providers: [
         { provide: AuthService, useValue: mockAuthService },
+        { provide: BoardService, useValue: mockBoardService },
         { provide: Router, useValue: mockRouter },
         { provide: ActivatedRoute, useValue: {} }
       ]
@@ -53,10 +61,22 @@ describe('MainLayoutComponent', () => {
     expect(component.authService.currentUser()?.name).toBe('Admin Test');
 
     const text = fixture.nativeElement.textContent;
+    expect(text).toContain('v3.4.0');
+    expect(text).toContain('Bacheca Comunicazioni');
+    expect(text).toContain('Registro Modifiche');
     expect(text).toContain('Rendicontazione Doposcuola');
     expect(text).toContain('Rendicontazione Corsi');
     expect(text).toContain('Riepiloghi & Bilancio Admin');
     expect(text).not.toContain('Rendicontazione Ore Corsi');
+  });
+
+  it('should display top alert banner when unreadCount > 0 and allow dismissing it', () => {
+    const text = fixture.nativeElement.textContent;
+    expect(text).toContain('2 nuove comunicazioni non lette');
+
+    component.dismissBoardBanner();
+    fixture.detectChanges();
+    expect(fixture.nativeElement.textContent).not.toContain('nuove comunicazioni non lette');
   });
 
   it('should auto-expand doposcuola section initially when on /dashboard', () => {
@@ -184,6 +204,7 @@ describe('MainLayoutComponent', () => {
 
     expect(hrefs).toContain('/dashboard');
     expect(hrefs).toContain('/afterschool-calendar');
+    expect(hrefs).toContain('/board');
     expect(hrefs).toContain('/users');
 
     expect(hrefs).not.toContain('/payments');
@@ -192,5 +213,6 @@ describe('MainLayoutComponent', () => {
     expect(hrefs).not.toContain('/anagrafica');
     expect(hrefs).not.toContain('/course-students');
     expect(hrefs).not.toContain('/admin/dashboard');
+    expect(hrefs).not.toContain('/admin/audit-logs');
   });
 });
