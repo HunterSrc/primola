@@ -26,7 +26,11 @@ describe('UserFormComponent', () => {
 
     mockAuthService = {
       isAdmin: vi.fn().mockReturnValue(true),
-      isOffice: vi.fn().mockReturnValue(false)
+      isOffice: vi.fn().mockReturnValue(false),
+      currentUser: vi.fn().mockReturnValue({ id: 'u1' }),
+      mustChangePassword: vi.fn().mockReturnValue(false),
+      resetUserPassword: vi.fn(),
+      changePassword: vi.fn()
     };
 
     mockRouter = {
@@ -202,5 +206,53 @@ describe('UserFormComponent', () => {
     component.saveAfterschool();
     component.removeAfterschool();
     expect(mockApiService.assignAfterschool).toHaveBeenCalledTimes(2);
+  });
+
+  it('should allow ADMIN to reset user password and support DISABLED status', () => {
+    component.userId.set('u2');
+    component.userStatus.set('DISABLED');
+    expect(component.userStatus()).toBe('DISABLED');
+
+    mockAuthService.resetUserPassword.mockReturnValue(of({ success: true, data: { temporaryPassword: 'TmpPassword1!' } }));
+    component.adminResetUserPassword();
+    expect(mockAuthService.resetUserPassword).toHaveBeenCalledWith('u2', undefined);
+    expect(component.adminResetSuccess()).toBe(true);
+    expect(component.adminResetMessage()).toContain('TmpPassword1!');
+
+    mockAuthService.resetUserPassword.mockReturnValue(throwError(() => ({ error: { error: 'Errore reset' } })));
+    component.adminResetPassword = 'Custom123!';
+    component.adminResetUserPassword();
+    expect(mockAuthService.resetUserPassword).toHaveBeenCalledWith('u2', 'Custom123!');
+    expect(component.adminResetSuccess()).toBe(false);
+    expect(component.adminResetMessage()).toBe('Errore reset');
+  });
+
+  it('should validate and submit self-service changePassword on own profile', () => {
+    component.isEditMode.set(true);
+    component.userId.set('u1');
+    expect(component.isOwnProfile()).toBe(true);
+
+    component.currentPassword = '';
+    component.newPassword = '';
+    component.submitChangePassword();
+    expect(component.changePasswordSuccess()).toBe(false);
+
+    component.currentPassword = 'Old123!';
+    component.newPassword = '123';
+    component.confirmNewPassword = '123';
+    component.submitChangePassword();
+    expect(component.changePasswordMessage()).toContain('almeno 6 caratteri');
+
+    component.newPassword = 'NewPassword1!';
+    component.confirmNewPassword = 'DifferentPassword!';
+    component.submitChangePassword();
+    expect(component.changePasswordMessage()).toContain('non coincidono');
+
+    component.confirmNewPassword = 'NewPassword1!';
+    mockAuthService.changePassword.mockReturnValue(of({ success: true, data: { message: 'Password aggiornata' } }));
+    component.submitChangePassword();
+    expect(mockAuthService.changePassword).toHaveBeenCalledWith('Old123!', 'NewPassword1!');
+    expect(component.changePasswordSuccess()).toBe(true);
+    expect(component.currentPassword).toBe('');
   });
 });

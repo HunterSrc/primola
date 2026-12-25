@@ -54,7 +54,16 @@ import { AuthService } from '../../core/services/auth.service';
           </div>
 
           <div>
-            <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600 mb-1.5">Password</label>
+            <div class="flex items-center justify-between mb-1.5">
+              <label class="block text-xs font-semibold uppercase tracking-wider text-slate-600">Password</label>
+              <button
+                type="button"
+                (click)="openForgotModal()"
+                class="text-xs font-semibold text-[#3857F1] hover:text-blue-700 hover:underline transition-colors cursor-pointer"
+              >
+                Password dimenticata?
+              </button>
+            </div>
             <div class="relative">
               <input
                 type="password"
@@ -100,6 +109,66 @@ import { AuthService } from '../../core/services/auth.service';
           </p>
         </div>
 
+        <!-- Inline Modal: Password Dimenticata -->
+        @if (showForgotModal()) {
+          <div class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
+            <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+              <div class="flex items-center justify-between">
+                <h2 class="text-lg font-bold text-slate-800">Recupero Password</h2>
+                <button
+                  type="button"
+                  (click)="closeForgotModal()"
+                  class="p-1.5 text-slate-400 hover:text-slate-600 rounded-lg"
+                  aria-label="Chiudi modale"
+                >
+                  ✕
+                </button>
+              </div>
+              <p class="text-xs text-slate-600">
+                Inserisci la tua email: invieremo una richiesta di reset all'amministratore.
+              </p>
+
+              @if (forgotSuccess()) {
+                <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs">
+                  {{ forgotSuccess() }}
+                </div>
+              }
+              @if (forgotError()) {
+                <div class="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+                  {{ forgotError() }}
+                </div>
+              }
+
+              <form (ngSubmit)="submitForgotPassword()" class="space-y-3">
+                <input
+                  type="email"
+                  [(ngModel)]="forgotEmail"
+                  name="forgotEmail"
+                  required
+                  placeholder="nome@primola.it"
+                  class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-[#3857F1]"
+                />
+                <div class="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    (click)="closeForgotModal()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+                  >
+                    Chiudi
+                  </button>
+                  <button
+                    type="submit"
+                    [disabled]="forgotLoading() || !forgotEmail.trim()"
+                    class="px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#3857F1] hover:bg-blue-700 disabled:opacity-50"
+                  >
+                    {{ forgotLoading() ? 'Invio...' : 'Invia Richiesta' }}
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        }
+
       </div>
     </div>
   `
@@ -112,6 +181,45 @@ export class LoginComponent {
   password = '';
   isLoading = signal(false);
   errorMessage = signal<string | null>(null);
+
+  showForgotModal = signal(false);
+  forgotEmail = '';
+  forgotLoading = signal(false);
+  forgotSuccess = signal<string | null>(null);
+  forgotError = signal<string | null>(null);
+
+  openForgotModal() {
+    this.forgotEmail = this.email || '';
+    this.forgotSuccess.set(null);
+    this.forgotError.set(null);
+    this.showForgotModal.set(true);
+  }
+
+  closeForgotModal() {
+    this.showForgotModal.set(false);
+  }
+
+  submitForgotPassword() {
+    const emailTrimmed = this.forgotEmail.trim();
+    if (!emailTrimmed) return;
+
+    this.forgotLoading.set(true);
+    this.forgotSuccess.set(null);
+    this.forgotError.set(null);
+
+    this.authService.forgotPassword(emailTrimmed).subscribe({
+      next: (res) => {
+        this.forgotLoading.set(false);
+        this.forgotSuccess.set(
+          res?.data?.message || 'Richiesta inviata. Un amministratore reimposterà la tua password.'
+        );
+      },
+      error: (err) => {
+        this.forgotLoading.set(false);
+        this.forgotError.set(err?.error?.error || 'Errore durante l\'invio della richiesta.');
+      }
+    });
+  }
 
   onSubmit() {
     if (!this.email || !this.password) return;

@@ -12,7 +12,8 @@ describe('LoginComponent', () => {
 
   beforeEach(() => {
     mockAuthService = {
-      loginWithCredentials: vi.fn()
+      loginWithCredentials: vi.fn(),
+      forgotPassword: vi.fn()
     };
 
     mockRouter = {
@@ -92,5 +93,25 @@ describe('LoginComponent', () => {
     component.email = 'test@primola.it';
     component.password = '';
     component.onSubmit();
+  });
+
+  it('should open forgot password modal and submit forgotPassword request', () => {
+    component.email = 'doc@primola.it';
+    component.openForgotModal();
+    expect(component.showForgotModal()).toBe(true);
+    expect(component.forgotEmail).toBe('doc@primola.it');
+
+    mockAuthService.forgotPassword.mockReturnValue(of({ success: true, data: { message: 'Richiesta registrata' } }));
+    component.submitForgotPassword();
+    expect(mockAuthService.forgotPassword).toHaveBeenCalledWith('doc@primola.it');
+    expect(component.forgotSuccess()).toBe('Richiesta registrata');
+    expect(component.forgotLoading()).toBe(false);
+
+    mockAuthService.forgotPassword.mockReturnValue(throwError(() => ({ error: { error: 'Email non trovata' } })));
+    component.submitForgotPassword();
+    expect(component.forgotError()).toBe('Email non trovata');
+
+    component.closeForgotModal();
+    expect(component.showForgotModal()).toBe(false);
   });
 });

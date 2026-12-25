@@ -19,6 +19,8 @@ import { AfterschoolPackagesPageComponent } from './features/admin/afterschool-p
 import { PaymentsDashboardComponent } from './features/payments/payments-dashboard.component';
 import { CourseStudentsComponent } from './features/course-students/course-students.component';
 import { CoursePaymentsComponent } from './features/course-payments/course-payments.component';
+import { BoardComponent } from './features/board/board.component';
+import { AuditLogsComponent } from './features/admin/audit-logs.component';
 import { authGuard, adminGuard, guestGuard, adminOrOfficeGuard, reportsGuard } from './core/guards/auth.guard';
 
 export const routes: Routes = [
@@ -49,6 +51,11 @@ export const routes: Routes = [
       {
         path: 'afterschool-calendar',
         component: AfterschoolCalendarComponent
+      },
+      {
+        path: 'board',
+        component: BoardComponent,
+        canActivate: [authGuard]
       },
       {
         path: 'payments',
@@ -136,6 +143,11 @@ export const routes: Routes = [
       {
         path: 'admin/dashboard',
         component: AdminDashboardComponent,
+        canActivate: [adminGuard]
+      },
+      {
+        path: 'admin/audit-logs',
+        component: AuditLogsComponent,
         canActivate: [adminGuard]
       }
     ]

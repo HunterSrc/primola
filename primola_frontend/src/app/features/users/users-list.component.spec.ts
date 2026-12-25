@@ -49,7 +49,8 @@ describe('UsersListComponent', () => {
     mockAuthService = {
       isAdmin: vi.fn().mockReturnValue(true),
       isOffice: vi.fn().mockReturnValue(false),
-      currentUser: vi.fn().mockReturnValue({ id: 'u1', email: 'admin@primola.it' })
+      currentUser: vi.fn().mockReturnValue({ id: 'u1', email: 'admin@primola.it' }),
+      resetUserPassword: vi.fn()
     };
 
     mockRouter = {
@@ -144,24 +145,52 @@ describe('UsersListComponent', () => {
     alertSpy.mockRestore();
   });
 
-  it('should delete user when confirmed and handle errors', () => {
+  it('should soft-disable and reactivate user when confirmed and handle errors', () => {
     component.users.set(sampleUsers);
     const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(false);
 
-    component.deleteUser(sampleUsers[2]);
-    expect(mockApiService.deleteUser).not.toHaveBeenCalled();
+    component.toggleDisable(sampleUsers[2], true);
+    expect(mockApiService.updateUserStatus).not.toHaveBeenCalled();
 
     confirmSpy.mockReturnValue(true);
-    mockApiService.deleteUser.mockReturnValue(of({}));
-    component.deleteUser(sampleUsers[2]);
+    mockApiService.updateUserStatus.mockReturnValue(of({ status: 'DISABLED' }));
+    component.toggleDisable(sampleUsers[2], true);
 
-    expect(mockApiService.deleteUser).toHaveBeenCalledWith('u3');
-    expect(component.users().find(u => u.id === 'u3')).toBeUndefined();
+    expect(mockApiService.updateUserStatus).toHaveBeenCalledWith('u3', 'DISABLED');
+    expect((component.users().find(u => u.id === 'u3')?.status as string)).toBe('DISABLED');
+
+    component.setStatusFilter('DISABLED');
+    expect(component.filteredUsers().map(u => u.id)).toEqual(['u3']);
+
+    mockApiService.updateUserStatus.mockReturnValue(of({ status: 'APPROVED' }));
+    component.toggleDisable(sampleUsers[2], false);
+    expect(mockApiService.updateUserStatus).toHaveBeenCalledWith('u3', 'APPROVED');
 
     const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
-    mockApiService.deleteUser.mockReturnValue(throwError(() => ({})));
-    component.deleteUser(sampleUsers[1]);
-    expect(alertSpy).toHaveBeenCalledWith("Errore durante l'eliminazione dell'utente.");
+    mockApiService.updateUserStatus.mockReturnValue(throwError(() => ({})));
+    component.toggleDisable(sampleUsers[1], true);
+    expect(alertSpy).toHaveBeenCalledWith("Errore durante la disattivazione dell'utente.");
+
+    confirmSpy.mockRestore();
+    alertSpy.mockRestore();
+  });
+
+  it('should compute resetRequestCount and reset user password when confirmed', () => {
+    const usersWithReset = [
+      ...sampleUsers,
+      { id: 'u4', email: 'reset@primola.it', status: 'APPROVED' as const, password_reset_requested_at: '2026-12-25T10:00:00Z' }
+    ];
+    component.users.set(usersWithReset);
+    expect(component.resetRequestCount()).toBe(1);
+
+    const confirmSpy = vi.spyOn(window, 'confirm').mockReturnValue(true);
+    const alertSpy = vi.spyOn(window, 'alert').mockImplementation(() => {});
+    mockAuthService.resetUserPassword.mockReturnValue(of({ success: true, data: { temporaryPassword: 'Temp999!' } }));
+
+    component.resetPassword(usersWithReset[3]);
+    expect(mockAuthService.resetUserPassword).toHaveBeenCalledWith('u4');
+    expect(component.resetRequestCount()).toBe(0);
+    expect(alertSpy).toHaveBeenCalledWith(expect.stringContaining('Temp999!'));
 
     confirmSpy.mockRestore();
     alertSpy.mockRestore();
