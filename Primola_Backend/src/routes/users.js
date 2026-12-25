@@ -24,7 +24,10 @@ router.put('/:id', userController.updateUser);
 // Aggiornamento rapido stato account (solo ADMIN)
 router.patch('/:id/status', userController.updateStatus);
 
-// Eliminazione utente (solo ADMIN)
+// Reset password utente con password temporanea (solo ADMIN)
+router.post('/:id/reset-password', userController.resetPassword);
+
+// Disabilitazione logica utente (solo ADMIN)
 router.delete('/:id', userController.deleteUser);
 
 module.exports = router;

@@ -2,6 +2,8 @@ const db = require('../config/database');
 const bcrypt = require('bcryptjs');
 const groupRepository = require('./groupRepository');
 
+const VALID_STATUSES = ['PENDING', 'APPROVED', 'REJECTED', 'DISABLED'];
+
 class UserRepository {
   /**
    * Cerca un utente tramite email comprensivo di gruppi associati
@@ -13,7 +15,10 @@ class UserRepository {
       SELECT u.id, u.email, u.password_hash, 
              COALESCE(u.first_name, u.nome) AS first_name,
              COALESCE(u.last_name, u.cognome) AS last_name,
-             u.phone, u.role, COALESCE(u.status, 'APPROVED') AS status, u.created_at, u.updated_at
+             u.phone, u.role, COALESCE(u.status, 'APPROVED') AS status,
+             u.password_reset_requested_at,
+             COALESCE(u.must_change_password, false) AS must_change_password,
+             u.created_at, u.updated_at
       FROM users u
       WHERE LOWER(u.email) = LOWER($1)
       LIMIT 1
@@ -41,7 +46,10 @@ class UserRepository {
       SELECT u.id, u.email,
              COALESCE(u.first_name, u.nome) AS first_name,
              COALESCE(u.last_name, u.cognome) AS last_name,
-             u.phone, u.role, COALESCE(u.status, 'APPROVED') AS status, u.created_at, u.updated_at
+             u.phone, u.role, COALESCE(u.status, 'APPROVED') AS status,
+             u.password_reset_requested_at,
+             COALESCE(u.must_change_password, false) AS must_change_password,
+             u.created_at, u.updated_at
       FROM users u
       WHERE u.id = $1
     `;
@@ -67,7 +75,10 @@ class UserRepository {
       SELECT u.id, u.email,
              COALESCE(u.first_name, u.nome) AS first_name,
              COALESCE(u.last_name, u.cognome) AS last_name,
-             u.phone, u.role, COALESCE(u.status, 'APPROVED') AS status, u.created_at, u.updated_at
+             u.phone, u.role, COALESCE(u.status, 'APPROVED') AS status,
+             u.password_reset_requested_at,
+             COALESCE(u.must_change_password, false) AS must_change_password,
+             u.created_at, u.updated_at
       FROM users u
       ORDER BY COALESCE(u.last_name, u.cognome) ASC, COALESCE(u.first_name, u.nome) ASC
     `;
@@ -123,11 +134,10 @@ class UserRepository {
   }
 
   /**
-   * Aggiorna lo stato di un utente (PENDING, APPROVED, REJECTED)
+   * Aggiorna lo stato di un utente (PENDING, APPROVED, REJECTED, DISABLED)
    */
   async updateStatus(id, status) {
-    const validStatuses = ['PENDING', 'APPROVED', 'REJECTED'];
-    if (!validStatuses.includes(status)) {
+    if (!VALID_STATUSES.includes(status)) {
       throw new Error(`Stato non valido: ${status}`);
     }
     const query = `
@@ -178,8 +188,7 @@ class UserRepository {
       params.push(hash);
     }
     if (status !== undefined && canEditAdminFields) {
-      const validStatuses = ['PENDING', 'APPROVED', 'REJECTED'];
-      if (validStatuses.includes(status)) {
+      if (VALID_STATUSES.includes(status)) {
         updates.push(`status = $${paramIndex++}`);
         params.push(status);
       }
@@ -216,7 +225,107 @@ class UserRepository {
   }
 
   /**
-   * Elimina un utente
+   * Cerca un utente tramite ID includendo password_hash (per verifica cambio password)
+   */
+  async findAuthById(id) {
+    const query = `
+      SELECT u.id, u.email, u.password_hash,
+             COALESCE(u.first_name, u.nome) AS first_name,
+             COALESCE(u.last_name, u.cognome) AS last_name,
+             COALESCE(u.status, 'APPROVED') AS status,
+             COALESCE(u.must_change_password, false) AS must_change_password
+      FROM users u
+      WHERE u.id = $1
+    `;
+    const result = await db.query(query, [id]);
+    return result.rows[0] || null;
+  }
+
+  /**
+   * Conta gli amministratori attivi (status = APPROVED e ruolo/gruppo ADMIN)
+   */
+  async countActiveAdmins() {
+    const query = `
+      SELECT COUNT(DISTINCT u.id) AS total
+      FROM users u
+      LEFT JOIN user_groups ug ON ug.user_id = u.id
+      WHERE COALESCE(u.status, 'APPROVED') = 'APPROVED'
+        AND (UPPER(COALESCE(ug.group_name, '')) = 'ADMIN' OR UPPER(COALESCE(u.role, '')) = 'ADMIN')
+    `;
+    const result = await db.query(query);
+    return Number((result.rows[0] && result.rows[0].total) || 0);
+  }
+
+  /**
+   * Disabilita logicamente un utente (soft-disable)
+   */
+  async softDisable(id) {
+    const query = `
+      UPDATE users
+      SET status = 'DISABLED', updated_at = NOW()
+      WHERE id = $1
+      RETURNING id
+    `;
+    const result = await db.query(query, [id]);
+    if (result.rows.length === 0) return null;
+    return await this.findById(id);
+  }
+
+  /**
+   * Registra richiesta di reset password
+   */
+  async requestPasswordReset(id) {
+    const query = `
+      UPDATE users
+      SET password_reset_requested_at = NOW(), updated_at = NOW()
+      WHERE id = $1
+      RETURNING id
+    `;
+    const result = await db.query(query, [id]);
+    if (result.rows.length === 0) return null;
+    return await this.findById(id);
+  }
+
+  /**
+   * Imposta password temporanea (admin reset) e forza cambio password al prossimo accesso
+   */
+  async resetPassword(id, tempPassword) {
+    const hash = await bcrypt.hash(tempPassword, 10);
+    const query = `
+      UPDATE users
+      SET password_hash = $1,
+          must_change_password = true,
+          password_reset_requested_at = NULL,
+          updated_at = NOW()
+      WHERE id = $2
+      RETURNING id
+    `;
+    const result = await db.query(query, [hash, id]);
+    if (result.rows.length === 0) return null;
+    return await this.findById(id);
+  }
+
+  /**
+   * Aggiorna la password utente e rimuove il flag must_change_password
+   */
+  async changePassword(id, newPassword) {
+    const hash = await bcrypt.hash(newPassword, 10);
+    const query = `
+      UPDATE users
+      SET password_hash = $1,
+          must_change_password = false,
+          password_reset_requested_at = NULL,
+          updated_at = NOW()
+      WHERE id = $2
+      RETURNING id
+    `;
+    const result = await db.query(query, [hash, id]);
+    if (result.rows.length === 0) return null;
+    return await this.findById(id);
+  }
+
+  /**
+   * Elimina un utente (mantenuto per eventuale uso interno)
    */
   async delete(id) {
     const result = await db.query('DELETE FROM users WHERE id = $1 RETURNING id', [id]);
@@ -225,3 +334,4 @@ class UserRepository {
 }
 
 module.exports = new UserRepository();
+module.exports.VALID_STATUSES = VALID_STATUSES;
