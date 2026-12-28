@@ -155,4 +155,14 @@ describe('Migrations 016 & 017 Schema Compatibility in memoryDb', () => {
     const dates = closures.rows.map((r) => new Date(r.d).toISOString().slice(0, 10));
     expect(dates).toEqual(['2026-12-23', '2027-01-05', '2027-03-30']);
   });
+
+  it('should expose indirizzo_residenza and luogo_residenza columns with empty defaults on students (019)', async () => {
+    const res = await pool.query(
+      `INSERT INTO students (nome, cognome, data_nascita, luogo_nascita, residenza, scuola)
+       VALUES ('Luca', 'Verdi', '2016-03-10', 'Imola', 'N/D', 'Orsini')
+       RETURNING indirizzo_residenza, luogo_residenza`
+    );
+    expect(res.rows[0].indirizzo_residenza).toBe('');
+    expect(res.rows[0].luogo_residenza).toBe('');
+  });
 });

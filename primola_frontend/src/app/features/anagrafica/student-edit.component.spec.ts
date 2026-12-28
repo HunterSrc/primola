@@ -327,21 +327,27 @@ describe('StudentEditComponent', () => {
     expect(component.formattedArciExpiry()).toBe('30/09/2028');
   });
 
-  it('should populate and save emergency contact fields', () => {
+  it('should populate and save emergency contact and address fields', () => {
     mockApi.getStudentById.mockReturnValue(of({
       ...mockStudent,
+      indirizzo_residenza: 'Via Manzoni, 10',
+      luogo_residenza: 'Imola',
       emergency_contact_name: 'Maria Bianchi',
       emergency_contact_phone: '3339876543',
       emergency_contact_relation: 'Nonna'
     }));
     component.ngOnInit();
 
+    expect(component.editForm.value.indirizzo_residenza).toBe('Via Manzoni, 10');
+    expect(component.editForm.value.luogo_residenza).toBe('Imola');
     expect(component.editForm.value.emergency_contact_name).toBe('Maria Bianchi');
     expect(component.editForm.value.emergency_contact_phone).toBe('3339876543');
     expect(component.editForm.value.emergency_contact_relation).toBe('Nonna');
 
     component.onSubmit();
     expect(mockApi.updateStudent).toHaveBeenCalledWith('s-123', expect.objectContaining({
+      indirizzo_residenza: 'Via Manzoni, 10',
+      luogo_residenza: 'Imola',
       emergency_contact_name: 'Maria Bianchi',
       emergency_contact_phone: '3339876543',
       emergency_contact_relation: 'Nonna'

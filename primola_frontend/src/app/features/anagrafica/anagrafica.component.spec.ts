@@ -260,6 +260,8 @@ describe('AnagraficaComponent', () => {
     component.studentForm.patchValue({
       first_name: 'Giulia',
       last_name: 'Neri',
+      indirizzo_residenza: 'Via Puccini, 26',
+      luogo_residenza: 'Imola',
       sub_lun: true,
       sub_mer: true,
       emergency_contact_name: 'Zia Anna',
@@ -279,6 +281,8 @@ describe('AnagraficaComponent', () => {
     component.onSubmit();
 
     expect(mockApi.createStudent).toHaveBeenCalledWith(expect.objectContaining({
+      indirizzo_residenza: 'Via Puccini, 26',
+      luogo_residenza: 'Imola',
       sub_lun: true,
       sub_mer: true,
       emergency_contact_name: 'Zia Anna',

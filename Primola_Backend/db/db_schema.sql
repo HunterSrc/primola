@@ -50,6 +50,8 @@ CREATE TABLE students (
     data_nascita DATE NOT NULL,
     luogo_nascita VARCHAR(150) NOT NULL,
     residenza VARCHAR(200) NOT NULL,
+    indirizzo_residenza VARCHAR(255) DEFAULT '',
+    luogo_residenza VARCHAR(150) DEFAULT '',
     scuola VARCHAR(150) NOT NULL,
     classe VARCHAR(50) DEFAULT '',
     allergeni_note TEXT DEFAULT '',

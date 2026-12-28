@@ -1,3 +1,8 @@
+## Release v3.5.0 - 2026-12-28
+
+- **feat(db,anagrafica)**: aggiunti i campi a testo libero `indirizzo_residenza` (Indirizzo di Residenza) e `luogo_residenza` (Luogo di Residenza) su `students` (migrazione `019_add_student_address_fields.sql`), repository/API backend, form creazione (`/anagrafica`) e modifica (`/anagrafica/:id/edit`)
+- **chore(release)**: incremento versione Minor v3.5.0
+
 ## Release v3.4.0 - 2026-12-25
 
 - **feat(db)**: migrazione `018_golive_fixes_audit_and_board.sql` con `receipt_reference` su `afterschool_expenses`, campi reset/disabilitazione su `users` (`DISABLED`), normalizzazione retroattiva tessere ARCI al `30/09`, riallineamento backfill `STORICO`, precaricamento chiusure scolastiche 2026/2027, `audit_logs` (D19), `board_messages` e `board_message_reads` (D20)

@@ -61,6 +61,8 @@ function createMemoryPostgres() {
       data_nascita DATE,
       luogo_nascita VARCHAR(150),
       residenza VARCHAR(200),
+      indirizzo_residenza VARCHAR(255) DEFAULT '',
+      luogo_residenza VARCHAR(150) DEFAULT '',
       scuola VARCHAR(150),
       classe VARCHAR(50) DEFAULT '',
       allergeni_note TEXT DEFAULT '',

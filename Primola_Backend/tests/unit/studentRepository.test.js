@@ -101,7 +101,7 @@ describe('studentRepository unit tests', () => {
 
       const firstInsertCall = mockClient.query.mock.calls[1];
       expect(firstInsertCall[0]).toContain('classe, allergeni_note, vaccinazioni_note');
-      expect(firstInsertCall[1].slice(8, 11)).toEqual(['3A', 'Arachidi', 'In regola']);
+      expect(firstInsertCall[1].slice(10, 13)).toEqual(['3A', 'Arachidi', 'In regola']);
 
       await studentRepository.createStudentWithTutors({
         first_name: 'Marco',
@@ -112,7 +112,7 @@ describe('studentRepository unit tests', () => {
       }, []);
 
       const secondInsertCall = mockClient.query.mock.calls[4];
-      expect(secondInsertCall[1].slice(8, 11)).toEqual(['2B', 'Lattosio', 'Completa']);
+      expect(secondInsertCall[1].slice(10, 13)).toEqual(['2B', 'Lattosio', 'Completa']);
     });
 
     it('should rollback transaction if student insertion fails', async () => {

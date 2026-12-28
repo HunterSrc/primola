@@ -177,12 +177,26 @@ const CONSENT_LABELS: Record<ConsentType, { title: string; subtitle: string }> =
                 </div>
 
                 <div>
-                  <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Residenza</label>
+                  <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Indirizzo di Residenza</label>
                   <input
                     type="text"
-                    formControlName="residence"
+                    formControlName="indirizzo_residenza"
+                    placeholder="Es. Via Puccini, 26"
                     class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50 text-sm"
                   />
+                </div>
+
+                <div>
+                  <label class="block text-xs font-semibold text-slate-600 uppercase tracking-wider mb-1.5">Luogo di Residenza</label>
+                  <input
+                    type="text"
+                    formControlName="luogo_residenza"
+                    placeholder="Es. Imola"
+                    class="w-full px-4 py-2.5 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 bg-slate-50/50 text-sm"
+                  />
+                  @if (editForm.get('residence')?.value && editForm.get('residence')?.value !== 'N/D' && !editForm.get('indirizzo_residenza')?.value && !editForm.get('luogo_residenza')?.value) {
+                    <p class="mt-1 text-[11px] text-slate-500">Residenza precedente: {{ editForm.get('residence')?.value }}</p>
+                  }
                 </div>
               </div>
 
@@ -721,6 +735,8 @@ export class StudentEditComponent implements OnInit {
     birth_date: [''],
     birth_place: [''],
     residence: [''],
+    indirizzo_residenza: [''],
+    luogo_residenza: [''],
     sub_lun: [false],
     sub_mar: [false],
     sub_mer: [false],
@@ -830,6 +846,8 @@ export class StudentEditComponent implements OnInit {
       birth_date: student.birth_date || '',
       birth_place: student.birth_place || '',
       residence: student.residence || '',
+      indirizzo_residenza: student.indirizzo_residenza || '',
+      luogo_residenza: student.luogo_residenza || '',
       sub_lun: student.sub_lun ?? false,
       sub_mar: student.sub_mar ?? false,
       sub_mer: student.sub_mer ?? false,

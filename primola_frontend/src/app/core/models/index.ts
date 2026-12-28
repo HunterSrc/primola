@@ -15,6 +15,8 @@ export interface Student {
   allergies_notes?: string | null;
   vaccinations_notes?: string | null;
   residence?: string | null;
+  indirizzo_residenza?: string | null;
+  luogo_residenza?: string | null;
   active?: boolean;
   created_at?: string;
   updated_at?: string;

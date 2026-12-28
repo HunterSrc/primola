@@ -942,3 +942,11 @@ CREATE TABLE IF NOT EXISTS board_message_reads (
     read_at TIMESTAMPTZ DEFAULT NOW(),
     PRIMARY KEY (message_id, user_id)
 );
+
+
+-- ============================================================================
+-- MIGRATION: 019_add_student_address_fields.sql
+-- ============================================================================
+ALTER TABLE students
+    ADD COLUMN IF NOT EXISTS indirizzo_residenza VARCHAR(255) DEFAULT '',
+    ADD COLUMN IF NOT EXISTS luogo_residenza VARCHAR(150) DEFAULT '';

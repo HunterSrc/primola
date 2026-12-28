@@ -38,6 +38,8 @@ const getStudentsWithTutors = async () => {
           s.data_nascita,
           s.luogo_nascita,
           s.residenza,
+          s.indirizzo_residenza,
+          s.luogo_residenza,
           s.possiede_tessera,
           s.numero_tessera_arci,
           s.anno_tessera_arci,
@@ -135,14 +137,23 @@ const createStudentWithTutors = async (studentData, tutorsList) => {
       anno_tessera_arci: studentData.anno_tessera_arci
     });
 
+    const resolvedResidence =
+      (studentData.residenza && String(studentData.residenza).trim()) ||
+      [studentData.indirizzo_residenza, studentData.luogo_residenza]
+        .map((v) => (v ? String(v).trim() : ''))
+        .filter(Boolean)
+        .join(', ') ||
+      'N/D';
+
     const insertStudentQuery = `
       INSERT INTO students (
-        nome, cognome, data_nascita, luogo_nascita, residenza, scuola,
+        nome, cognome, data_nascita, luogo_nascita, residenza,
+        indirizzo_residenza, luogo_residenza, scuola,
         giorni_abbonamento, pasti_settimanali, classe, allergeni_note, vaccinazioni_note,
         possiede_tessera, numero_tessera_arci, anno_tessera_arci, data_scadenza_tessera,
         emergency_contact_name, emergency_contact_phone, emergency_contact_relation
       )
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)
       RETURNING id;
     `;
     const studentRes = await client.query(insertStudentQuery, [
@@ -150,7 +161,9 @@ const createStudentWithTutors = async (studentData, tutorsList) => {
       studentData.last_name,
       studentData.data_nascita || '2000-01-01',
       studentData.luogo_nascita || 'N/D',
-      studentData.residenza || 'N/D',
+      resolvedResidence,
+      studentData.indirizzo_residenza ? String(studentData.indirizzo_residenza).trim() : '',
+      studentData.luogo_residenza ? String(studentData.luogo_residenza).trim() : '',
       studentData.scuola || 'N/D',
       studentData.giorni_abbonamento || [],
       studentData.pasti_settimanali ?? 0,
@@ -216,6 +229,8 @@ const getStudentById = async (studentId) => {
         data_nascita,
         luogo_nascita,
         residenza,
+        indirizzo_residenza,
+        luogo_residenza,
         scuola,
         classe,
         allergeni_note,
@@ -325,6 +340,21 @@ const updateStudentWithTutors = async (studentId, studentData, tutorsList) => {
       };
     }
 
+    const hasAddressInput =
+      studentData.indirizzo_residenza !== undefined || studentData.luogo_residenza !== undefined;
+    const computedResidence = hasAddressInput
+      ? ([studentData.indirizzo_residenza, studentData.luogo_residenza]
+          .map((v) => (v ? String(v).trim() : ''))
+          .filter(Boolean)
+          .join(', ') || null)
+      : null;
+    const resolvedResidence =
+      (studentData.residenza && String(studentData.residenza).trim() && studentData.residenza !== 'N/D'
+        ? String(studentData.residenza).trim()
+        : null) ??
+      computedResidence ??
+      (studentData.residenza ?? null);
+
     const updateStudentQuery = `
       UPDATE students 
       SET 
@@ -346,8 +376,10 @@ const updateStudentWithTutors = async (studentId, studentData, tutorsList) => {
         emergency_contact_name = COALESCE($17, emergency_contact_name),
         emergency_contact_phone = COALESCE($18, emergency_contact_phone),
         emergency_contact_relation = COALESCE($19, emergency_contact_relation),
+        indirizzo_residenza = COALESCE($20, indirizzo_residenza),
+        luogo_residenza = COALESCE($21, luogo_residenza),
         updated_at = NOW()
-      WHERE id = $20
+      WHERE id = $22
       RETURNING *;
     `;
     const studentRes = await client.query(updateStudentQuery, [
@@ -355,7 +387,7 @@ const updateStudentWithTutors = async (studentId, studentData, tutorsList) => {
       studentData.last_name,
       studentData.data_nascita,
       studentData.luogo_nascita,
-      studentData.residenza,
+      resolvedResidence,
       studentData.scuola,
       studentData.giorni_abbonamento || [],
       studentData.pasti_settimanali ?? 0,
@@ -370,6 +402,12 @@ const updateStudentWithTutors = async (studentId, studentData, tutorsList) => {
       studentData.emergency_contact_name ?? null,
       studentData.emergency_contact_phone ?? null,
       studentData.emergency_contact_relation ?? null,
+      studentData.indirizzo_residenza !== undefined
+        ? String(studentData.indirizzo_residenza || '').trim()
+        : null,
+      studentData.luogo_residenza !== undefined
+        ? String(studentData.luogo_residenza || '').trim()
+        : null,
       studentId
     ]);
 

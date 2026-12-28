@@ -109,6 +109,8 @@ describe('Students Minors, Tutor Validation, ARCI 30/09, Delegates & Consent PDF
             anno_tessera_arci: '2026/2027',
             data_scadenza_tessera: '2026-12-31',
             numero_tessera_arci: 'ARCI-001',
+            indirizzo_residenza: 'Via Puccini, 26',
+            luogo_residenza: 'Imola',
             emergency_contact_name: 'Nonna Rosa',
             emergency_contact_phone: '+39 333 9876543',
             emergency_contact_relation: 'Nonna'
@@ -126,6 +128,9 @@ describe('Students Minors, Tutor Validation, ARCI 30/09, Delegates & Consent PDF
         .set('Authorization', `Bearer ${officeToken}`);
       expect(detailRes.status).toBe(200);
       expect(detailRes.body.data.data_scadenza_tessera).toBe('2027-09-30');
+      expect(detailRes.body.data.indirizzo_residenza).toBe('Via Puccini, 26');
+      expect(detailRes.body.data.luogo_residenza).toBe('Imola');
+      expect(detailRes.body.data.residenza).toBe('Via Puccini, 26, Imola');
       expect(detailRes.body.data.emergency_contact_name).toBe('Nonna Rosa');
       expect(detailRes.body.data.is_anagrafica_incompleta).toBe(false);
       expect(Array.isArray(detailRes.body.data.pickup_delegates)).toBe(true);

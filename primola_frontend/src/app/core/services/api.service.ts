@@ -83,6 +83,9 @@ export class ApiService {
             vaccinations_notes: item.vaccinazioni_note || item.vaccinations_notes || '',
             birth_date: item.data_nascita || item.birth_date,
             birth_place: item.luogo_nascita || item.birth_place,
+            residence: item.residenza || item.residence || '',
+            indirizzo_residenza: item.indirizzo_residenza || '',
+            luogo_residenza: item.luogo_residenza || '',
             created_at: item.created_at,
             sub_lun: subDays.includes(1),
             sub_mar: subDays.includes(2),
@@ -145,6 +148,8 @@ export class ApiService {
           birth_date: item.data_nascita ? String(item.data_nascita).slice(0, 10) : (item.birth_date || ''),
           birth_place: item.luogo_nascita || item.birth_place || '',
           residence: item.residenza || item.residence || '',
+          indirizzo_residenza: item.indirizzo_residenza || '',
+          luogo_residenza: item.luogo_residenza || '',
           created_at: item.created_at,
           updated_at: item.updated_at,
           sub_lun: subDays.includes(1),
@@ -197,7 +202,19 @@ export class ApiService {
         vaccinazioni_note: studentData.vaccinations_notes || '',
         data_nascita: studentData.birth_date || '2016-01-01',
         luogo_nascita: studentData.birth_place || '',
-        residenza: studentData.residence || 'N/D',
+        residenza:
+          [studentData.indirizzo_residenza, studentData.luogo_residenza]
+            .map(v => (v ? String(v).trim() : ''))
+            .filter(Boolean)
+            .join(', ') ||
+          studentData.residence ||
+          'N/D',
+        ...(studentData.indirizzo_residenza !== undefined
+          ? { indirizzo_residenza: String(studentData.indirizzo_residenza || '').trim() }
+          : {}),
+        ...(studentData.luogo_residenza !== undefined
+          ? { luogo_residenza: String(studentData.luogo_residenza || '').trim() }
+          : {}),
         giorni_abbonamento: days,
         pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals,
         ...(studentData.possiede_tessera !== undefined ? { possiede_tessera: studentData.possiede_tessera } : {}),
@@ -252,7 +269,19 @@ export class ApiService {
         vaccinazioni_note: studentData.vaccinations_notes || '',
         data_nascita: studentData.birth_date || '2016-01-01',
         luogo_nascita: studentData.birth_place || '',
-        residenza: studentData.residence || 'N/D',
+        residenza:
+          [studentData.indirizzo_residenza, studentData.luogo_residenza]
+            .map(v => (v ? String(v).trim() : ''))
+            .filter(Boolean)
+            .join(', ') ||
+          studentData.residence ||
+          'N/D',
+        ...(studentData.indirizzo_residenza !== undefined
+          ? { indirizzo_residenza: String(studentData.indirizzo_residenza || '').trim() }
+          : {}),
+        ...(studentData.luogo_residenza !== undefined
+          ? { luogo_residenza: String(studentData.luogo_residenza || '').trim() }
+          : {}),
         giorni_abbonamento: days,
         pasti_settimanali: isNaN(weeklyMeals) ? 0 : weeklyMeals,
         ...(studentData.possiede_tessera !== undefined ? { possiede_tessera: studentData.possiede_tessera } : {}),

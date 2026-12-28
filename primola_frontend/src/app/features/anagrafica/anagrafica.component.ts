@@ -133,6 +133,26 @@ import {
                   class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
                 />
               </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Indirizzo di Residenza</label>
+                <input
+                  type="text"
+                  formControlName="indirizzo_residenza"
+                  placeholder="Es. Via Puccini, 26"
+                  class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label class="block text-xs font-semibold text-slate-600 uppercase mb-1">Luogo di Residenza</label>
+                <input
+                  type="text"
+                  formControlName="luogo_residenza"
+                  placeholder="Es. Imola"
+                  class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-emerald-500 focus:outline-none"
+                />
+              </div>
             </div>
 
             <!-- Settimana Tipo Opzionale (Lun-Ven) -->
@@ -599,6 +619,8 @@ export class AnagraficaComponent implements OnInit {
     allergies_notes: [''],
     vaccinations_notes: [''],
     birth_date: [''],
+    indirizzo_residenza: [''],
+    luogo_residenza: [''],
     sub_lun: [false],
     sub_mar: [false],
     sub_mer: [false],
@@ -713,7 +735,9 @@ export class AnagraficaComponent implements OnInit {
       s.first_name.toLowerCase().includes(q) ||
       s.last_name.toLowerCase().includes(q) ||
       (s.school && s.school.toLowerCase().includes(q)) ||
-      (s.class_section && s.class_section.toLowerCase().includes(q))
+      (s.class_section && s.class_section.toLowerCase().includes(q)) ||
+      (s.indirizzo_residenza && s.indirizzo_residenza.toLowerCase().includes(q)) ||
+      (s.luogo_residenza && s.luogo_residenza.toLowerCase().includes(q))
     );
   }
 
