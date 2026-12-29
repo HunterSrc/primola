@@ -23,9 +23,9 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
               </svg>
             </div>
             <div>
-              <div class="flex items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-xl sm:text-2xl font-extrabold text-slate-900 tracking-tight">Calendario Doposcuola</h1>
-                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200">
+                <span class="text-[11px] font-bold px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 border border-amber-200 whitespace-nowrap">
                   Settimanale (Lun - Ven)
                 </span>
               </div>
@@ -222,17 +222,17 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
       <!-- Mobile Daily Carousel (< md) -->
       @if ((schedule()?.days || []).length > 0) {
         <div class="block md:hidden space-y-3">
-          <div class="flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200/80 shadow-xs">
+          <div class="flex items-center gap-1 bg-white p-1 sm:p-1.5 rounded-2xl border border-slate-200/80 shadow-xs">
             <button
               type="button"
               (click)="previousMobileDay()"
               aria-label="Giorno precedente"
-              class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer"
+              class="min-w-[36px] sm:min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer"
             >
               &lsaquo;
             </button>
 
-            <div class="grid grid-cols-5 gap-1 flex-1">
+            <div class="grid grid-cols-5 gap-1 flex-1 min-w-0">
               @for (day of schedule()?.days || []; track day.date; let idx = $index) {
                 @let pillHoliday = getHolidayInfo(day.date);
                 @let pillClosure = !!day.closure;
@@ -266,7 +266,7 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
               type="button"
               (click)="nextMobileDay()"
               aria-label="Giorno successivo"
-              class="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer"
+              class="min-w-[36px] sm:min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold shrink-0 cursor-pointer"
             >
               &rsaquo;
             </button>
@@ -650,8 +650,8 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
 
       <!-- Modal Aggiungi / Modifica Turno (Solo Office/Admin) -->
       @if (showShiftModal()) {
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-          <div class="bg-white rounded-2xl sm:rounded-3xl max-w-md w-full p-5 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-fade-in">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div class="bg-white rounded-2xl sm:rounded-3xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-fade-in">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 class="text-lg font-extrabold text-slate-900">
                 {{ editingShiftId() ? 'Modifica Turno Docente' : 'Nuovo Turno Docente' }}
@@ -748,8 +748,8 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
 
       <!-- Modal Gestione Chiusure Straordinarie (Office / Admin) -->
       @if (showClosuresModal() && canEdit()) {
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-          <div class="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-fade-in">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div class="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-fade-in">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
               <div class="flex items-center space-x-2">
                 <span class="p-2 rounded-xl bg-rose-50 text-rose-600 font-bold">🚫</span>
@@ -877,8 +877,8 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
 
       <!-- Modal Aggiungi Alunno a Giorno Calendario (Solo Office/Admin) -->
       @if (showAddStudentModal() && canManageStudents()) {
-        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4">
-          <div class="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full p-5 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-fade-in">
+        <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div class="bg-white rounded-2xl sm:rounded-3xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 shadow-2xl border border-slate-100 space-y-4 animate-fade-in">
             <div class="flex items-center justify-between pb-3 border-b border-slate-100">
               <div class="flex items-center space-x-2">
                 <span class="p-2 rounded-xl bg-teal-50 text-teal-600 font-bold">🎒</span>

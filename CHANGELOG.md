@@ -1,3 +1,8 @@
+## Release v3.5.1 - 2026-12-29
+
+- **fix(mobile)**: audit e coerenza responsive fino a `320px` su tutto il frontend — prevenzione auto-zoom iOS sugli input (`font-size: 16px` sotto `768px`), drawer mobile fluido con backdrop cliccabile, top bar con touch target `44px`, modali scrollabili (`max-h-[90dvh] overflow-y-auto`), tabelle avvolte in `overflow-x-auto`, vista a card mobile su Tariffe Docenti Doposcuola (`/afterschool`), e fix overflow `39px` sui filtri mese/anno di Rendicontazione Doposcuola e Corsi (verificato con Playwright su `320×568` e `390×844`)
+- **chore(release)**: incremento versione Patch v3.5.1
+
 ## Release v3.5.0 - 2026-12-28
 
 - **feat(db,anagrafica)**: aggiunti i campi a testo libero `indirizzo_residenza` (Indirizzo di Residenza) e `luogo_residenza` (Luogo di Residenza) su `students` (migrazione `019_add_student_address_fields.sql`), repository/API backend, form creazione (`/anagrafica`) e modifica (`/anagrafica/:id/edit`)

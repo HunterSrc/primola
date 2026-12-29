@@ -29,9 +29,9 @@ import { getSelectableYears } from '../../core/utils/date.util';
               </svg>
             </span>
             <div>
-              <div class="flex items-center space-x-2">
+              <div class="flex flex-wrap items-center gap-2">
                 <h1 class="text-xl sm:text-2xl font-bold text-slate-800">Gestione Mensa & Note Spese</h1>
-                <span class="text-[10px] sm:text-xs bg-amber-500/10 text-amber-700 font-bold px-2.5 py-0.5 rounded-full border border-amber-500/20">
+                <span class="text-[10px] sm:text-xs bg-amber-500/10 text-amber-700 font-bold px-2.5 py-0.5 rounded-full border border-amber-500/20 whitespace-nowrap">
                   ADMIN & OFFICE
                 </span>
               </div>
@@ -301,8 +301,8 @@ import { getSelectableYears } from '../../core/utils/date.util';
 
       <!-- MODALE CREAZIONE / MODIFICA NOTA SPESA DOPOSCUOLA -->
       @if (showExpenseModal()) {
-        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-4">
-          <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-slate-200 space-y-4">
+        <div class="fixed inset-0 bg-slate-950/60 backdrop-blur-xs z-50 flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+          <div class="bg-white rounded-2xl max-w-md w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-slate-200 space-y-4">
             <div class="flex items-center justify-between pb-2 border-b border-slate-100">
               <h3 class="font-bold text-slate-800 text-lg">
                 {{ editingExpenseId() ? 'Modifica Nota Spesa' : 'Carica Nota Spesa Doposcuola' }}

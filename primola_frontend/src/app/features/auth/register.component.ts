@@ -9,8 +9,8 @@ import { AuthService } from '../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, ReactiveFormsModule, RouterLink],
   template: `
-    <div class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-[#1e2a5e] flex items-center justify-center p-4">
-      <div class="max-w-lg w-full bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl p-8 border border-white/20">
+    <div class="min-h-screen min-h-[100dvh] bg-gradient-to-br from-slate-950 via-slate-900 to-[#1e2a5e] flex items-center justify-center p-3 sm:p-4">
+      <div class="max-w-lg w-full bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl shadow-2xl p-5 sm:p-8 border border-white/20">
         
         <!-- Logo Primola Ufficiale & Titolo -->
         <div class="text-center mb-6 flex flex-col items-center">

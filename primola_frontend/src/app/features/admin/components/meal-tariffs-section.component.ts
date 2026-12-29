@@ -89,8 +89,8 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
       </div>
 
       <!-- MODALE TRANSIZIONE TARIFFA MENSA -->
-      <div *ngIf="showTransitionModal()" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div *ngIf="showTransitionModal()" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[90dvh] overflow-y-auto">
           <div class="p-4 sm:p-5 border-b border-slate-100 flex items-center justify-between">
             <h3 class="font-bold text-slate-800 text-base">Cambia Tariffa Mensa</h3>
             <button (click)="showTransitionModal.set(false)" class="text-slate-400 hover:text-slate-600 font-bold">✕</button>
@@ -179,6 +179,7 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
               {{ modalError() }}
             </div>
 
+            <div class="overflow-x-auto">
             <table class="w-full text-left text-xs sm:text-sm text-slate-600">
               <thead class="bg-slate-50 border-b border-slate-200 text-[11px] font-semibold uppercase text-slate-500">
                 <tr>
@@ -219,6 +220,7 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
                 </tr>
               </tbody>
             </table>
+            </div>
           </div>
 
           <div class="p-4 border-t border-slate-100 flex justify-end">

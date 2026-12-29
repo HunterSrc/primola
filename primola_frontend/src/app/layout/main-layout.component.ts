@@ -15,14 +15,14 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
     <div class="h-screen h-[100dvh] overflow-hidden bg-slate-50/70 flex flex-col md:flex-row relative">
       
       <!-- Top Bar Mobile (Visibile solo sotto i 768px) -->
-      <header class="md:hidden bg-slate-900 text-white px-3.5 pt-safe pb-3 border-b border-slate-800 flex items-center justify-between z-30 shrink-0 shadow-sm">
+      <header class="md:hidden bg-slate-900 text-white px-3 sm:px-3.5 pt-safe pb-3 border-b border-slate-800 flex items-center justify-between gap-2 z-30 shrink-0 shadow-sm">
         
         <!-- Hamburger Menu Button + Logo -->
-        <div class="flex items-center space-x-2.5 pt-1">
+        <div class="flex items-center space-x-2 pt-1 min-w-0">
           <button
             type="button"
             (click)="toggleMobileMenu()"
-            class="p-2 -ml-1 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-colors active:scale-90"
+            class="min-w-[44px] min-h-[44px] flex items-center justify-center -ml-1 text-slate-300 hover:text-white hover:bg-slate-800/80 rounded-xl transition-colors active:scale-90 shrink-0"
             aria-label="Apri menu di navigazione"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -30,19 +30,19 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
             </svg>
           </button>
 
-          <div class="h-8 px-2 py-1 bg-white rounded-lg flex items-center justify-center shadow-sm">
+          <div class="h-8 px-2 py-1 bg-white rounded-lg flex items-center justify-center shadow-sm shrink-0">
             <img src="assets/images/logo-primola-tight.png" alt="Primola" class="h-5 w-auto object-contain" />
           </div>
-          <span class="text-[10px] bg-[#3857F1]/20 text-blue-300 font-bold px-1.5 py-0.5 rounded border border-[#3857F1]/30">Doposcuola</span>
+          <span class="hidden min-[360px]:inline-block text-[10px] bg-[#3857F1]/20 text-blue-300 font-bold px-1.5 py-0.5 rounded border border-[#3857F1]/30 truncate">Doposcuola</span>
         </div>
 
         <!-- Solo Icona Logout sulla destra in Top Bar Mobile -->
-        <div class="flex items-center pt-1">
+        <div class="flex items-center pt-1 shrink-0">
           <button
             type="button"
             (click)="authService.logout()"
             title="Esci dall'applicazione"
-            class="p-2 text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 rounded-xl transition-colors active:scale-90 flex items-center space-x-1"
+            class="min-w-[44px] min-h-[44px] text-slate-400 hover:text-rose-400 hover:bg-slate-800/80 rounded-xl transition-colors active:scale-90 flex items-center justify-center"
             aria-label="Logout"
           >
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -62,7 +62,7 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
 
       <!-- Sidebar Unificata: Desktop collassabile a sinistra / Mobile Drawer off-canvas -->
       <aside
-        class="fixed md:static inset-y-0 left-0 w-72 h-full md:h-screen bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col justify-between shrink-0 shadow-2xl border-r border-slate-800/80 z-50 overflow-y-auto transition-all duration-300 ease-in-out"
+        class="fixed md:static inset-y-0 left-0 w-[min(18rem,calc(100vw-3rem))] sm:w-72 h-full md:h-screen bg-gradient-to-b from-slate-900 via-slate-900 to-slate-950 text-white flex flex-col justify-between shrink-0 shadow-2xl border-r border-slate-800/80 z-50 overflow-y-auto transition-all duration-300 ease-in-out"
         [class.-translate-x-full]="!mobileMenuOpen()"
         [class.translate-x-0]="mobileMenuOpen()"
         [class.md:translate-x-0]="!desktopSidebarCollapsed()"
@@ -110,7 +110,7 @@ export type AccordionSection = 'doposcuola' | 'corsi' | 'admin' | null;
             </div>
             <div class="flex items-center justify-between px-1">
               <span class="text-[11px] font-semibold text-slate-400">Doposcuola & Presenze</span>
-              <span class="text-[9px] bg-[#3857F1]/20 text-blue-400 font-bold px-1.5 py-0.5 rounded border border-[#3857F1]/30">v3.5.0</span>
+              <span class="text-[9px] bg-[#3857F1]/20 text-blue-400 font-bold px-1.5 py-0.5 rounded border border-[#3857F1]/30">v3.5.1</span>
             </div>
           </div>
 

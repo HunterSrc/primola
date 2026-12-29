@@ -40,11 +40,11 @@ import { AppDatePipe } from '../../shared/pipes/app-date.pipe';
             />
           </div>
 
-          <div class="flex items-center gap-2 w-full sm:w-auto">
+          <div class="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
             @if (canManageStudents()) {
               <button
                 (click)="showStudentModal.set(true)"
-                class="flex-1 sm:flex-initial px-3.5 py-2 sm:px-4 sm:py-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl flex items-center justify-center space-x-1.5 sm:space-x-2 transition-all border border-slate-200/80 shadow-sm min-h-[42px]"
+                class="w-full sm:w-auto px-3.5 py-2.5 sm:px-4 sm:py-2.5 bg-slate-100 hover:bg-slate-200 active:bg-slate-300 text-slate-700 text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl flex items-center justify-center space-x-1.5 sm:space-x-2 transition-all border border-slate-200/80 shadow-sm min-h-[44px]"
               >
                 <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-emerald-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />

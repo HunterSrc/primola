@@ -9,8 +9,8 @@ import { AuthService } from '../../core/services/auth.service';
   standalone: true,
   imports: [CommonModule, FormsModule, RouterLink],
   template: `
-    <div class="min-h-screen bg-gradient-to-br from-slate-950 via-slate-900 to-[#1e2a5e] flex items-center justify-center p-4">
-      <div class="max-w-md w-full bg-white/95 backdrop-blur-md rounded-3xl shadow-2xl p-8 border border-white/20">
+    <div class="min-h-screen min-h-[100dvh] bg-gradient-to-br from-slate-950 via-slate-900 to-[#1e2a5e] flex items-center justify-center p-3 sm:p-4">
+      <div class="max-w-md w-full bg-white/95 backdrop-blur-md rounded-2xl sm:rounded-3xl shadow-2xl p-5 sm:p-8 border border-white/20">
         
         <!-- Logo Primola Ufficiale & Titolo -->
         <div class="text-center mb-8 flex flex-col items-center">
@@ -111,8 +111,8 @@ import { AuthService } from '../../core/services/auth.service';
 
         <!-- Inline Modal: Password Dimenticata -->
         @if (showForgotModal()) {
-          <div class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-4">
-            <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200 p-6 space-y-4">
+          <div class="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+            <div class="w-full max-w-md max-h-[90dvh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 sm:p-6 space-y-4">
               <div class="flex items-center justify-between">
                 <h2 class="text-lg font-bold text-slate-800">Recupero Password</h2>
                 <button

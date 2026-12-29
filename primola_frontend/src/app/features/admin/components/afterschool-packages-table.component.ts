@@ -198,8 +198,8 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
       </div>
 
       <!-- MODALE TRANSIZIONE TARIFFA -->
-      <div *ngIf="showTransitionModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-5">
+      <div *ngIf="showTransitionModal()" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-5">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <h3 class="text-base font-bold text-slate-800">
               ⚡ Nuova Tariffa per: <span class="text-emerald-700">{{ selectedPackage()?.name }}</span>
@@ -296,8 +296,8 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
       </div>
 
       <!-- MODALE CREAZIONE NUOVO PACCHETTO -->
-      <div *ngIf="showNewPackageModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg p-6 space-y-5">
+      <div *ngIf="showNewPackageModal()" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-lg max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-5">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <h3 class="text-base font-bold text-slate-800">
               ➕ Crea Nuovo Pacchetto Doposcuola
@@ -390,8 +390,8 @@ import { AppDatePipe } from '../../../shared/pipes/app-date.pipe';
       </div>
 
       <!-- MODALE / DRAWER STORICO TARIFFE -->
-      <div *ngIf="showHistoryModal()" class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl p-6 space-y-5">
+      <div *ngIf="showHistoryModal()" class="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/50 backdrop-blur-sm animate-fade-in overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-2xl max-h-[90dvh] overflow-y-auto p-5 sm:p-6 space-y-5">
           <div class="flex items-center justify-between pb-3 border-b border-slate-100">
             <div>
               <h3 class="text-base font-bold text-slate-800">

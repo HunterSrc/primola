@@ -16,9 +16,9 @@ import { getSelectableYears } from '../../core/utils/date.util';
       <!-- Header -->
       <div class="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-slate-200/80 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div class="flex items-center space-x-2">
+          <div class="flex flex-wrap items-center gap-2">
             <h1 class="text-xl sm:text-2xl font-bold text-slate-800">Rendicontazione Doposcuola</h1>
-            <span class="text-[10px] sm:text-xs bg-indigo-500/10 text-indigo-700 font-bold px-2.5 py-0.5 rounded-full border border-indigo-500/20">
+            <span class="text-[10px] sm:text-xs bg-indigo-500/10 text-indigo-700 font-bold px-2.5 py-0.5 rounded-full border border-indigo-500/20 whitespace-nowrap">
               ADMIN & OFFICE
             </span>
           </div>
@@ -33,11 +33,11 @@ import { getSelectableYears } from '../../core/utils/date.util';
           <p class="text-xs text-slate-500">Visualizza ore svolte e compensi docenti maturati per i turni doposcuola</p>
         </div>
 
-        <div class="flex items-center space-x-2.5 w-full sm:w-auto">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full sm:w-auto">
           <select
             [(ngModel)]="selectedMonth"
             (ngModelChange)="loadReport()"
-            class="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="flex-1 min-w-[120px] sm:flex-initial px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             @for (m of monthsList; track m.value) {
               <option [value]="m.value">{{ m.name }}</option>
@@ -47,7 +47,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
           <select
             [(ngModel)]="selectedYear"
             (ngModelChange)="loadReport()"
-            class="flex-1 sm:flex-initial px-3.5 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+            class="flex-1 min-w-[90px] sm:flex-initial px-3 py-2 bg-slate-50 border border-slate-300 rounded-xl text-xs sm:text-sm font-semibold text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500"
           >
             @for (y of yearsList; track y) {
               <option [value]="y">{{ y }}</option>
@@ -57,7 +57,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
           <button
             type="button"
             (click)="loadReport()"
-            class="px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition-colors cursor-pointer"
+            class="w-full sm:w-auto min-h-[44px] sm:min-h-0 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 rounded-xl text-xs font-bold transition-colors cursor-pointer shrink-0"
           >
             Aggiorna
           </button>
@@ -105,7 +105,7 @@ import { getSelectableYears } from '../../core/utils/date.util';
 
         <!-- TABELLA COSTO PER TEACHER DOPOSCUOLA -->
         <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden p-4 sm:p-6 space-y-4">
-          <div class="flex items-center justify-between border-b border-slate-100 pb-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
             <div class="flex items-center space-x-2">
               <span class="w-3 h-3 rounded-full bg-indigo-600"></span>
               <h3 class="font-bold text-base sm:text-lg text-slate-800">

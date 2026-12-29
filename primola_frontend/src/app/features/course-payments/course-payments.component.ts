@@ -418,7 +418,7 @@ const PAYMENT_METHODS = ['CONTANTI', 'POS', 'BONIFICO'];
                     <tr class="bg-slate-50/80">
                       <td colspan="8" class="px-6 py-4">
                         <div class="rounded-xl border border-slate-200 bg-white overflow-hidden">
-                          <div class="px-4 py-2.5 bg-slate-100/70 border-b border-slate-200 flex items-center justify-between">
+                          <div class="px-4 py-2.5 bg-slate-100/70 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
                             <span class="text-xs font-bold uppercase tracking-wider text-slate-600">
                               Piano Rateale — {{ enr.student_cognome }} {{ enr.student_nome }} ({{ enr.project_title }})
                             </span>
@@ -427,6 +427,7 @@ const PAYMENT_METHODS = ['CONTANTI', 'POS', 'BONIFICO'];
                             }
                           </div>
 
+                          <div class="overflow-x-auto">
                           <table class="w-full text-left text-xs text-slate-600">
                             <thead class="bg-slate-50 border-b border-slate-100 text-[11px] font-semibold uppercase text-slate-400">
                               <tr>
@@ -534,6 +535,7 @@ const PAYMENT_METHODS = ['CONTANTI', 'POS', 'BONIFICO'];
                               }
                             </tbody>
                           </table>
+                          </div>
                         </div>
                       </td>
                     </tr>
@@ -679,8 +681,8 @@ const PAYMENT_METHODS = ['CONTANTI', 'POS', 'BONIFICO'];
 
     <!-- MODAL: PAGA SINGOLA RATA -->
     @if (showPayModal() && activeInstallment() && activeEnrollment()) {
-      <div class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md">
+      <div class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[90dvh] overflow-y-auto">
           <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h2 class="text-lg font-bold text-slate-800">
@@ -783,8 +785,8 @@ const PAYMENT_METHODS = ['CONTANTI', 'POS', 'BONIFICO'];
 
     <!-- MODAL: SALDA TUTTO -->
     @if (showSettleModal() && activeEnrollment()) {
-      <div class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4">
-        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md">
+      <div class="fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-xl border border-slate-200 w-full max-w-md max-h-[90dvh] overflow-y-auto">
           <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
             <div>
               <h2 class="text-lg font-bold text-slate-800">Salda Tutte le Rate</h2>
