@@ -1,3 +1,13 @@
+## Release v4.0.0 - 2026-12-29
+
+- **feat(pwa)**: trasformazione dell'applicazione web in Progressive Web App (PWA) installabile su smartphone Android e iOS senza servizi esterni a pagamento:
+  - aggiunta dipendenza `@angular/service-worker@22.2.3` e configurazione `ngsw-config.json` (cache solo App Shell, chiamate `/api/**` sempre online, esclusione `/api/**` e `/api-docs/**` da `navigationUrls`, aggiornamenti silenziosi al successivo riavvio)
+  - creato `public/manifest.webmanifest` (`name: "Primola - Gestionale Presenze"`, `short_name: "Primola"`, `display: "standalone"`, `theme_color: "#3857F1"`, `background_color: "#f8fafc"`) e generate icone `192×192` e `512×512` (standard + `maskable`) in `public/icons/`
+  - aggiornati meta tag mobile/iOS e link al manifest in `src/index.html`
+  - aggiunto `PwaInstallService` e banner leggero `<app-pwa-install-banner />` (prompt nativo su Android/Chrome, istruzioni su 1 riga per iOS Safari, nascosto in modalità standalone e chiusura persistita in `localStorage`) con unit test Vitest
+  - aggiornato `nginx.conf` con `Content-Type: application/manifest+json` e `Cache-Control: no-cache, no-store, must-revalidate` per `manifest.webmanifest`, `ngsw-worker.js` e `ngsw.json`
+- **chore(release)**: incremento versione Major v4.0.0
+
 ## Release v3.5.1 - 2026-12-29
 
 - **fix(mobile)**: audit e coerenza responsive fino a `320px` su tutto il frontend — prevenzione auto-zoom iOS sugli input (`font-size: 16px` sotto `768px`), drawer mobile fluido con backdrop cliccabile, top bar con touch target `44px`, modali scrollabili (`max-h-[90dvh] overflow-y-auto`), tabelle avvolte in `overflow-x-auto`, vista a card mobile su Tariffe Docenti Doposcuola (`/afterschool`), e fix overflow `39px` sui filtri mese/anno di Rendicontazione Doposcuola e Corsi (verificato con Playwright su `320×568` e `390×844`)
