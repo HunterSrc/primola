@@ -919,6 +919,84 @@ export interface PopulateTypicalWeekResponse {
   message?: string;
 }
 
+export interface AfterschoolStudentSummaryDay {
+  date: string;
+  status: 'PRESENT' | 'ABSENT' | string;
+  is_present: boolean;
+  canteen_used: boolean;
+  notes: string;
+}
+
+export interface AfterschoolStudentSummaryPayment {
+  id: string;
+  payment_date: string;
+  total_amount: number;
+  payment_method: string;
+  receipt_reference?: string | null;
+  notes?: string | null;
+}
+
+export interface AfterschoolStudentSummary {
+  period: {
+    year: number;
+    month: number;
+    from: string;
+    to: string;
+  };
+  student: {
+    id: string | number;
+    first_name: string;
+    last_name: string;
+    school: string;
+    main_tutor: {
+      full_name: string;
+      phone: string;
+      email: string;
+    } | null;
+  };
+  metrics: {
+    paid_covered_days: number;
+    unpaid_covered_days: number;
+    total_covered_days: number;
+    days_present: number;
+    extra_days_count: number;
+    days_absent: number;
+    meals_count: number;
+    meals_paid_count: number;
+    meals_paid: boolean;
+  };
+  financials: {
+    packages_total: number;
+    packages_paid_total: number;
+    packages_unpaid_total: number;
+    extra_days_total: number;
+    extra_allocated: number;
+    extra_residual: number;
+    extra_paid: boolean;
+    meals_total: number;
+    meals_allocated: number;
+    meals_residual: number;
+    arrears_total: number;
+    opening_balance_total: number;
+    total_due_month: number;
+  };
+  unit_rates: {
+    one_off_fee: number;
+    meal_fee_student: number;
+  };
+  assigned_packages: import('./payment.model').AssignedTariff[];
+  payments: AfterschoolStudentSummaryPayment[];
+  daily_attendances: AfterschoolStudentSummaryDay[];
+}
+
+export interface AfterschoolStudentSummaryPdfRequest {
+  student_id: string | number;
+  year: number;
+  month: number;
+  include_amounts: boolean;
+  family_notes?: string;
+}
+
 export * from './payment.model';
 
 

@@ -24,6 +24,8 @@ import {
   CourseBalance,
   CoursesBalanceReport,
   PopulateTypicalWeekResponse,
+  AfterschoolStudentSummary,
+  AfterschoolStudentSummaryPdfRequest,
   AfterschoolAssignment,
   AfterschoolWeekSchedule,
   TeacherShift,
@@ -1378,6 +1380,29 @@ export class ApiService {
     ).pipe(
       map(res => res.data)
     );
+  }
+
+  // ================= RIEPILOGO STUDENTE DOPOSCUOLA + PDF =================
+  getAfterschoolStudentSummary(
+    studentId: string | number,
+    year: number,
+    month: number
+  ): Observable<AfterschoolStudentSummary> {
+    const params = new HttpParams()
+      .set('student_id', String(studentId))
+      .set('year', year.toString())
+      .set('month', month.toString());
+    return this.http
+      .get<ApiResponse<AfterschoolStudentSummary>>(`${this.baseUrl}/reports/afterschool-student-summary`, { params })
+      .pipe(map(res => res.data));
+  }
+
+  downloadAfterschoolStudentSummaryPdf(
+    payload: AfterschoolStudentSummaryPdfRequest
+  ): Observable<Blob> {
+    return this.http.post(`${this.baseUrl}/reports/afterschool-student-summary/pdf`, payload, {
+      responseType: 'blob'
+    });
   }
 }
 

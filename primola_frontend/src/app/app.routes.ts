@@ -14,6 +14,7 @@ import { ProjectDetailComponent } from './features/projects/project-detail.compo
 import { AfterschoolListComponent } from './features/afterschool/afterschool-list.component';
 import { AfterschoolExpensesComponent } from './features/afterschool/afterschool-expenses.component';
 import { AfterschoolReportsComponent } from './features/reports/afterschool-reports.component';
+import { AfterschoolStudentSummaryComponent } from './features/reports/afterschool-student-summary.component';
 import { CourseReportsComponent } from './features/reports/course-reports.component';
 import { AfterschoolPackagesPageComponent } from './features/admin/afterschool-packages-page.component';
 import { PaymentsDashboardComponent } from './features/payments/payments-dashboard.component';
@@ -124,6 +125,11 @@ export const routes: Routes = [
         path: 'afterschool-reports',
         component: AfterschoolReportsComponent,
         canActivate: [reportsGuard]
+      },
+      {
+        path: 'afterschool-student-summary',
+        component: AfterschoolStudentSummaryComponent,
+        canActivate: [adminOrOfficeGuard]
       },
       {
         path: 'course-reports',

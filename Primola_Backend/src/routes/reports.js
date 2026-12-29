@@ -83,4 +83,8 @@ router.get('/courses-balance', verifyToken, requireRole(['ADMIN']), reportContro
 // Report Operativo Mensile (ADMIN e OFFICE)
 router.get('/operational-monthly', verifyToken, requireRole(['ADMIN', 'OFFICE']), reportController.getOperationalMonthlyReport);
 
+// Riepilogo mensile singolo studente Doposcuola + Export PDF (ADMIN e OFFICE)
+router.get('/afterschool-student-summary', verifyToken, requireRole(['ADMIN', 'OFFICE']), reportController.getAfterschoolStudentSummary);
+router.post('/afterschool-student-summary/pdf', verifyToken, requireRole(['ADMIN', 'OFFICE']), reportController.exportAfterschoolStudentSummaryPdf);
+
 module.exports = router;

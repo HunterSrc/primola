@@ -1505,3 +1505,273 @@ exports.getOperationalMonthlyReport = async (req, res, next) => {
   }
 };
 
+const round2 = (val) => Number(Number(val || 0).toFixed(2));
+
+const buildAfterschoolStudentSummaryData = async (studentId, year, month) => {
+  const paymentRepo = require('../repositories/paymentRepository');
+  const y = parseInt(year, 10);
+  const m = parseInt(month, 10);
+  const fromDate = `${y}-${String(m).padStart(2, '0')}-01`;
+  const lastDay = new Date(y, m, 0).getDate();
+  const toDate = `${y}-${String(m).padStart(2, '0')}-${String(lastDay).padStart(2, '0')}`;
+
+  const billing = await paymentRepo.getMonthlyStudentBilling(y, m);
+  const billingRow = (billing.students || []).find(
+    (s) => String(s.student_id) === String(studentId)
+  );
+  if (!billingRow) {
+    return null;
+  }
+
+  const canonicalStudentId = billingRow.student_id;
+  const client = await db.getPool().connect();
+  try {
+    const [tutorRes, attendancesRes, allocationsRes, paymentsRes] = await Promise.all([
+      client.query(
+        `SELECT nome, cognome, telefono, email
+         FROM tutors
+         WHERE student_id = $1
+         ORDER BY is_main_contact DESC, created_at ASC
+         LIMIT 1`,
+        [canonicalStudentId]
+      ),
+      client.query(
+        `SELECT date, status, is_present, canteen_used, COALESCE(notes, '') AS notes
+         FROM attendances
+         WHERE student_id = $1 AND date BETWEEN $2 AND $3
+         ORDER BY date ASC`,
+        [canonicalStudentId, fromDate, toDate]
+      ),
+      client.query(
+        `SELECT a.allocation_type, COALESCE(SUM(a.amount), 0) AS allocated_amount
+         FROM afterschool_payment_allocations a
+         JOIN afterschool_payments p ON p.id = a.payment_id
+         WHERE p.student_id = $1
+           AND a.ref_year = $2
+           AND a.ref_month = $3
+           AND a.allocation_type IN ('EXTRA', 'MEALS')
+         GROUP BY a.allocation_type`,
+        [canonicalStudentId, y, m]
+      ),
+      client.query(
+        `SELECT id, payment_date, total_amount, payment_method, receipt_reference, notes
+         FROM afterschool_payments
+         WHERE student_id = $1 AND payment_date BETWEEN $2 AND $3
+         ORDER BY payment_date ASC, created_at ASC`,
+        [canonicalStudentId, fromDate, toDate]
+      )
+    ]);
+
+    const assignedPackages = Array.isArray(billingRow.assigned_packages) ? billingRow.assigned_packages : [];
+    let paidCoveredDays = 0;
+    let unpaidCoveredDays = 0;
+    let packagesPaidTotal = 0;
+    let packagesUnpaidTotal = 0;
+
+    for (const pkg of assignedPackages) {
+      const cov = parseInt(pkg.covered_days || 0, 10) || 0;
+      const amt = Number(pkg.amount_paid || 0);
+      if (pkg.is_paid) {
+        paidCoveredDays += cov;
+        packagesPaidTotal += amt;
+      } else {
+        unpaidCoveredDays += cov;
+        packagesUnpaidTotal += amt;
+      }
+    }
+
+    const totalCoveredDays = paidCoveredDays + unpaidCoveredDays;
+    const packagesTotal = round2(packagesPaidTotal + packagesUnpaidTotal);
+    packagesPaidTotal = round2(packagesPaidTotal);
+    packagesUnpaidTotal = round2(packagesUnpaidTotal);
+
+    const dailyAttendances = (attendancesRes.rows || []).map((row) => {
+      const normalizedStatus = row.status || (row.is_present ? 'PRESENT' : 'ABSENT');
+      return {
+        date: formatDateStr(row.date),
+        status: normalizedStatus,
+        is_present: normalizedStatus === 'PRESENT',
+        canteen_used: Boolean(row.canteen_used),
+        notes: row.notes || ''
+      };
+    });
+
+    const daysPresent = dailyAttendances.filter((d) => d.status === 'PRESENT').length;
+    const daysAbsent = dailyAttendances.filter((d) => d.status === 'ABSENT').length;
+    const extraDaysCount = Math.max(0, daysPresent - totalCoveredDays);
+    const mealsCount = dailyAttendances.filter((d) => d.status === 'PRESENT' && d.canteen_used).length;
+
+    let extraAllocated = 0;
+    let mealsAllocated = 0;
+    for (const a of allocationsRes.rows || []) {
+      if (a.allocation_type === 'EXTRA') extraAllocated = Number(a.allocated_amount || 0);
+      if (a.allocation_type === 'MEALS') mealsAllocated = Number(a.allocated_amount || 0);
+    }
+
+    const extraDaysTotal = round2(billingRow.extra_days_total);
+    extraAllocated = round2(extraAllocated);
+    const extraResidual = round2(Math.max(0, extraDaysTotal - extraAllocated));
+    const extraPaid = extraDaysCount === 0
+      ? false
+      : (Boolean(billingRow.extra_paid) || extraResidual <= 0);
+
+    const mealsTotal = round2(billingRow.meals_total);
+    mealsAllocated = round2(mealsAllocated);
+    const mealsResidual = round2(Math.max(0, mealsTotal - mealsAllocated));
+    const mealsPaid = mealsCount > 0 && (Boolean(billingRow.meals_paid) || mealsResidual <= 0);
+
+    let mealsPaidCount = 0;
+    if (mealsCount > 0) {
+      if (mealsPaid) {
+        mealsPaidCount = mealsCount;
+      } else if (mealsAllocated > 0 && mealsTotal > 0) {
+        const effectiveUnitMealPrice = mealsTotal / mealsCount;
+        mealsPaidCount = Math.min(mealsCount, Math.floor((mealsAllocated + 1e-6) / effectiveUnitMealPrice));
+      }
+    }
+
+    const tutorRow = tutorRes.rows?.[0] || null;
+    const mainTutor = tutorRow
+      ? {
+          full_name: `${tutorRow.nome || ''} ${tutorRow.cognome || ''}`.trim(),
+          phone: tutorRow.telefono || '',
+          email: tutorRow.email || ''
+        }
+      : null;
+
+    const payments = (paymentsRes.rows || []).map((p) => ({
+      id: p.id,
+      payment_date: formatDateStr(p.payment_date),
+      total_amount: round2(p.total_amount),
+      payment_method: p.payment_method,
+      receipt_reference: p.receipt_reference || null,
+      notes: p.notes || null
+    }));
+
+    return {
+      period: {
+        year: y,
+        month: m,
+        from: fromDate,
+        to: toDate
+      },
+      student: {
+        id: canonicalStudentId,
+        first_name: billingRow.first_name,
+        last_name: billingRow.last_name,
+        school: billingRow.school || '',
+        main_tutor: mainTutor
+      },
+      metrics: {
+        paid_covered_days: paidCoveredDays,
+        unpaid_covered_days: unpaidCoveredDays,
+        total_covered_days: totalCoveredDays,
+        days_present: daysPresent,
+        extra_days_count: extraDaysCount,
+        days_absent: daysAbsent,
+        meals_count: mealsCount,
+        meals_paid_count: mealsPaidCount,
+        meals_paid: mealsPaid
+      },
+      financials: {
+        packages_total: packagesTotal,
+        packages_paid_total: packagesPaidTotal,
+        packages_unpaid_total: packagesUnpaidTotal,
+        extra_days_total: extraDaysTotal,
+        extra_allocated: extraAllocated,
+        extra_residual: extraResidual,
+        extra_paid: extraPaid,
+        meals_total: mealsTotal,
+        meals_allocated: mealsAllocated,
+        meals_residual: mealsResidual,
+        arrears_total: round2(billingRow.arrears?.total_arrears),
+        opening_balance_total: round2(billingRow.opening_balance?.total_due),
+        total_due_month: round2(billingRow.total_due_month)
+      },
+      unit_rates: {
+        one_off_fee: round2(billing.unit_rates?.one_off_fee ?? billingRow.extra_days_unit_fee ?? 0),
+        meal_fee_student: round2(billing.unit_rates?.meal_fee_student ?? billingRow.meal_unit_fee ?? 0)
+      },
+      assigned_packages: assignedPackages,
+      payments,
+      daily_attendances: dailyAttendances
+    };
+  } finally {
+    client.release();
+  }
+};
+
+const parseStudentSummaryParams = (source) => {
+  const studentId = source?.student_id;
+  const y = parseInt(source?.year, 10);
+  const m = parseInt(source?.month, 10);
+
+  if (!studentId || String(studentId).trim() === '') {
+    return { error: "Parametro 'student_id' obbligatorio." };
+  }
+  if (isNaN(y) || isNaN(m) || m < 1 || m > 12) {
+    return { error: "Parametri 'year' e 'month' obbligatori e validi (month: 1-12)." };
+  }
+
+  return { studentId: String(studentId).trim(), year: y, month: m };
+};
+
+/**
+ * GET /api/reports/afterschool-student-summary?student_id=...&year=YYYY&month=MM
+ */
+exports.getAfterschoolStudentSummary = async (req, res, next) => {
+  const parsed = parseStudentSummaryParams(req.query);
+  if (parsed.error) {
+    return sendError(res, 400, parsed.error);
+  }
+
+  try {
+    const summary = await buildAfterschoolStudentSummaryData(parsed.studentId, parsed.year, parsed.month);
+    if (!summary) {
+      return sendError(res, 404, 'Studente non trovato.');
+    }
+    return sendSuccess(res, 200, summary);
+  } catch (error) {
+    next(error);
+  }
+};
+
+/**
+ * POST /api/reports/afterschool-student-summary/pdf
+ * Body: { student_id, year, month, include_amounts = true, family_notes = '' }
+ */
+exports.exportAfterschoolStudentSummaryPdf = async (req, res, next) => {
+  const parsed = parseStudentSummaryParams(req.body);
+  if (parsed.error) {
+    return sendError(res, 400, parsed.error);
+  }
+
+  const includeAmounts = req.body?.include_amounts !== false;
+  const rawNotes = typeof req.body?.family_notes === 'string' ? req.body.family_notes.trim().slice(0, 1500) : '';
+
+  try {
+    const summary = await buildAfterschoolStudentSummaryData(parsed.studentId, parsed.year, parsed.month);
+    if (!summary) {
+      return sendError(res, 404, 'Studente non trovato.');
+    }
+
+    const {
+      buildStudentSummaryFilename,
+      buildStudentSummaryPdfBuffer
+    } = require('../utils/studentSummaryPdf');
+
+    const pdfBuffer = await buildStudentSummaryPdfBuffer(summary, {
+      includeAmounts,
+      familyNotes: rawNotes
+    });
+    const filename = buildStudentSummaryFilename(summary);
+
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', pdfBuffer.length);
+    return res.status(200).send(pdfBuffer);
+  } catch (error) {
+    next(error);
+  }
+};
+
