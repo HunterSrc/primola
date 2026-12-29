@@ -37,30 +37,35 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
         </div>
 
         <!-- Week Navigator Controls & Admin Actions -->
-        <div class="flex items-center gap-2 self-start md:self-auto w-full md:w-auto justify-between md:justify-end flex-wrap">
-          <div class="flex items-center bg-slate-100/80 p-1 rounded-2xl border border-slate-200">
+        <div class="flex flex-col md:flex-row md:items-center gap-2.5 w-full md:w-auto md:justify-end">
+          <div class="flex items-center w-full md:w-auto bg-slate-100/80 p-1 rounded-2xl border border-slate-200">
             <button
+              type="button"
               (click)="previousWeek()"
               [disabled]="loading()"
               title="Settimana Precedente"
-              class="p-2 hover:bg-white text-slate-700 hover:text-slate-900 rounded-xl transition-all shadow-none hover:shadow-xs disabled:opacity-40"
+              aria-label="Settimana precedente"
+              class="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 md:p-2 flex items-center justify-center hover:bg-white text-slate-700 hover:text-slate-900 rounded-xl transition-all shadow-none hover:shadow-xs disabled:opacity-40 shrink-0 cursor-pointer"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M15 19l-7-7 7-7" />
               </svg>
             </button>
             <button
+              type="button"
               (click)="currentWeek()"
               [disabled]="loading()"
-              class="px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white rounded-xl transition-all shadow-none hover:shadow-xs"
+              class="flex-1 md:flex-initial min-h-[44px] md:min-h-0 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-white rounded-xl transition-all shadow-none hover:shadow-xs text-center whitespace-nowrap cursor-pointer"
             >
               Questa Settimana
             </button>
             <button
+              type="button"
               (click)="nextWeek()"
               [disabled]="loading()"
               title="Settimana Successiva"
-              class="p-2 hover:bg-white text-slate-700 hover:text-slate-900 rounded-xl transition-all shadow-none hover:shadow-xs disabled:opacity-40"
+              aria-label="Settimana successiva"
+              class="min-w-[44px] min-h-[44px] md:min-w-0 md:min-h-0 md:p-2 flex items-center justify-center hover:bg-white text-slate-700 hover:text-slate-900 rounded-xl transition-all shadow-none hover:shadow-xs disabled:opacity-40 shrink-0 cursor-pointer"
             >
               <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M9 5l7 7-7 7" />
@@ -68,68 +73,103 @@ import { getItalianHoliday, ItalianHoliday } from '../../core/utils/holidays.uti
             </button>
           </div>
 
-          <!-- Gestione Chiusure (Office / Admin) -->
+          <!-- Gestione Chiusure & Nuovo Turno (Office / Admin): 2 colonne uguali su mobile -->
           @if (canEdit()) {
-            <button
-              (click)="openClosuresModal()"
-              title="Gestione date di chiusura straordinarie"
-              class="px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl border border-rose-200/80 shadow-2xs flex items-center space-x-1.5 transition-all"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-rose-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
-              </svg>
-              <span>Chiusure</span>
-            </button>
-          }
+            <div class="grid grid-cols-2 gap-2 w-full md:flex md:items-center md:w-auto">
+              <button
+                type="button"
+                (click)="openClosuresModal()"
+                title="Gestione date di chiusura straordinarie"
+                class="w-full md:w-auto min-h-[44px] md:min-h-0 px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl border border-rose-200/80 shadow-2xs flex items-center justify-center space-x-1.5 transition-all cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-rose-600 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636" />
+                </svg>
+                <span class="truncate">Chiusure</span>
+              </button>
 
-          @if (canEdit()) {
-            <button
-              (click)="openShiftModal()"
-              class="px-3.5 py-2 sm:px-4 sm:py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl shadow-sm hover:shadow flex items-center space-x-1.5 transition-all"
-            >
-              <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
-              </svg>
-              <span>Nuovo Turno</span>
-            </button>
+              <button
+                type="button"
+                (click)="openShiftModal()"
+                class="w-full md:w-auto min-h-[44px] md:min-h-0 px-3.5 py-2 md:px-4 md:py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold rounded-xl sm:rounded-2xl shadow-sm hover:shadow flex items-center justify-center space-x-1.5 transition-all cursor-pointer"
+              >
+                <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 4v16m8-8H4" />
+                </svg>
+                <span class="truncate">Nuovo Turno</span>
+              </button>
+            </div>
           }
         </div>
       </div>
 
-      <!-- Dedicated Copy Action Bar (Solo Office / Admin) -->
+      <!-- Dedicated Copy Action Bar (Solo Office / Admin): collassabile su mobile, sempre espansa su md+ -->
       @if (canEdit()) {
-        <div class="bg-white rounded-2xl p-3 sm:p-4 shadow-sm border border-slate-200/80 flex flex-wrap items-center justify-between gap-2.5">
-          <div class="text-xs font-bold text-slate-600 uppercase tracking-wider px-1">
+        <div class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden md:p-4 md:flex md:items-center md:justify-between md:gap-2.5">
+          <!-- Toggle button (solo mobile < md) -->
+          <button
+            type="button"
+            (click)="toggleQuickActions()"
+            [attr.aria-expanded]="quickActionsOpen()"
+            class="md:hidden w-full min-h-[48px] px-4 py-3 flex items-center justify-between text-left hover:bg-slate-50 transition-colors cursor-pointer"
+          >
+            <span class="text-xs font-bold text-slate-700 uppercase tracking-wider">
+              Azioni Rapide Settimana
+            </span>
+            <svg
+              xmlns="http://www.w3.org/2000/svg"
+              class="w-4 h-4 text-slate-500 transition-transform duration-300"
+              [class.rotate-180]="quickActionsOpen()"
+              fill="none"
+              viewBox="0 0 24 24"
+              stroke="currentColor"
+            >
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.2" d="M19 9l-7 7-7-7" />
+            </svg>
+          </button>
+
+          <!-- Static label (solo desktop md+) -->
+          <div class="hidden md:block text-xs font-bold text-slate-600 uppercase tracking-wider px-1 shrink-0">
             Azioni Rapide Settimana
           </div>
-          <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
-            <button
-              type="button"
-              (click)="populateTypicalWeek()"
-              [disabled]="populatingTypicalWeek() || loading()"
-              class="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <span>🗓️</span>
-              <span>{{ populatingTypicalWeek() ? 'Popolamento...' : 'Popola da Settimana Tipo' }}</span>
-            </button>
-            <button
-              type="button"
-              (click)="copyPreviousWeekStudents()"
-              [disabled]="copyingStudents() || loading()"
-              class="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <span>📋</span>
-              <span>{{ copyingStudents() ? 'Copia in corso...' : 'Copia Alunni Sett. Prec.' }}</span>
-            </button>
-            <button
-              type="button"
-              (click)="copyPreviousWeekTeachers()"
-              [disabled]="copyingTeachers() || loading()"
-              class="flex-1 sm:flex-initial min-h-[44px] px-4 py-2 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
-            >
-              <span>👩‍🏫</span>
-              <span>{{ copyingTeachers() ? 'Copia in corso...' : 'Copia Docenti Sett. Prec.' }}</span>
-            </button>
+
+          <!-- Animated collapsible container su mobile, sempre aperto su md+ -->
+          <div
+            class="grid transition-[grid-template-rows] duration-300 ease-in-out md:block"
+            [class.grid-rows-[1fr]]="quickActionsOpen()"
+            [class.grid-rows-[0fr]]="!quickActionsOpen()"
+          >
+            <div class="overflow-hidden md:overflow-visible">
+              <div class="flex flex-col md:flex-row md:flex-wrap items-stretch md:items-center gap-2 p-3 pt-1 md:p-0 border-t border-slate-100 md:border-t-0 w-full md:w-auto">
+                <button
+                  type="button"
+                  (click)="populateTypicalWeek()"
+                  [disabled]="populatingTypicalWeek() || loading()"
+                  class="w-full md:w-auto min-h-[44px] px-4 py-2.5 bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <span>🗓️</span>
+                  <span>{{ populatingTypicalWeek() ? 'Popolamento...' : 'Popola da Settimana Tipo' }}</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="copyPreviousWeekStudents()"
+                  [disabled]="copyingStudents() || loading()"
+                  class="w-full md:w-auto min-h-[44px] px-4 py-2.5 bg-teal-600 hover:bg-teal-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <span>📋</span>
+                  <span>{{ copyingStudents() ? 'Copia in corso...' : 'Copia Alunni Sett. Prec.' }}</span>
+                </button>
+                <button
+                  type="button"
+                  (click)="copyPreviousWeekTeachers()"
+                  [disabled]="copyingTeachers() || loading()"
+                  class="w-full md:w-auto min-h-[44px] px-4 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs sm:text-sm font-bold rounded-xl shadow-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  <span>👩‍🏫</span>
+                  <span>{{ copyingTeachers() ? 'Copia in corso...' : 'Copia Docenti Sett. Prec.' }}</span>
+                </button>
+              </div>
+            </div>
           </div>
         </div>
       }
@@ -1026,6 +1066,11 @@ export class AfterschoolCalendarComponent implements OnInit {
   readonly copySuccessMessage = signal<string | null>(null);
   readonly copyingStudents = signal<boolean>(false);
   readonly copyingTeachers = signal<boolean>(false);
+  readonly quickActionsOpen = signal<boolean>(false);
+
+  toggleQuickActions(): void {
+    this.quickActionsOpen.update(v => !v);
+  }
 
   // Mobile Daily Carousel
   readonly selectedDayIndex = signal<number>(0);

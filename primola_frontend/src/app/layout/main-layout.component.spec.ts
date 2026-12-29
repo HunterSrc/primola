@@ -61,7 +61,7 @@ describe('MainLayoutComponent', () => {
     expect(component.authService.currentUser()?.name).toBe('Admin Test');
 
     const text = fixture.nativeElement.textContent;
-    expect(text).toContain('v4.0.0');
+    expect(text).toContain('v4.1.0');
     expect(text).toContain('Bacheca Comunicazioni');
     expect(text).toContain('Registro Modifiche');
     expect(text).toContain('Rendicontazione Doposcuola');

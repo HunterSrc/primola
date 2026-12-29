@@ -1,3 +1,11 @@
+## Release v4.1.0 - 2026-12-29
+
+- **feat(calendar,mobile)**: migliorata l'usabilità mobile del **Calendario Doposcuola** (`/afterschool-calendar`) sotto `md` (`768px`):
+  - navigatore settimana esteso al `100%` con frecce fisse `44×44px` ai lati e pulsante *Questa Settimana* centrato (`flex-1`)
+  - pulsanti *Chiusure* e *Nuovo Turno* su un'unica riga a **2 colonne uguali al `100%`** (`grid-cols-2`) con altezza minima `44px`
+  - barra *Azioni Rapide Settimana* trasformata in **menu collassabile chiuso di default su mobile** (sempre espanso su `md+`), con le 3 CTA (*Popola da Settimana Tipo*, *Copia Alunni Sett. Prec.*, *Copia Docenti Sett. Prec.*) disposte su **righe separate con width `100%`**
+- **chore(release)**: incremento versione Minor v4.1.0
+
 ## Release v4.0.0 - 2026-12-29
 
 - **feat(pwa)**: trasformazione dell'applicazione web in Progressive Web App (PWA) installabile su smartphone Android e iOS senza servizi esterni a pagamento:
